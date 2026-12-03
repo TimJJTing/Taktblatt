@@ -40,15 +40,15 @@ The **Sheet footer** row below the objective has a note, a version, a date and a
 
 The view switch is in the **Timeline** heading row. Choose **Gantt**, **Route map** or **Kanban**. Arrow keys, Home and End change the choice. The app saves the choice in this browser for all plans. A view change does not change the plan, an open task dialog or undo history. Task cues move between views. With reduced motion, the view changes at once.
 
-Work plan, Gantt, Route map and Kanban share the expanded tasks for each plan. Use the same chevron button in each view to show or hide subtasks.
+Work plan, Gantt and Route map share the expanded tasks for each plan. Use the shared chevron in the Work plan, Gantt and Route map to show or hide subtasks. Kanban uses its own plus/count button. Only one Kanban subtask band can be open. It closes on reload or remount.
 
 ![The Route map with stage rails and an expanded subtask branch](docs/screenshots/route-map.png)
 
 The **Route map** shows workflow without a time scale. Colored rails join tasks of a stage. A rail alone does not prove a stored dependency. Ordinary dependencies between stages have thin paths with an open chevron at the waiting task. Stations on these paths have transfer capsules. An expanded family has a connected double-line branch in the stage color. Each task name has a status icon. The first station of each stage has a stage badge. Hover or focus shows the dependency route. Cycles have red dotted paths. A status key and family summaries explain task state. The map has no ready light.
 
-![The Kanban board with stage swimlanes and expanded family detail](docs/screenshots/kanban.png)
+![The Kanban board with stage swimlanes](docs/screenshots/kanban.png)
 
-The **Kanban** board has stage swimlanes and four columns: **Blocked**, **Todo**, **In progress** and **Done**. Each eligible top-level task has one card. A parent has one summary card. Its family row is below the cards of the stage. Expand the row to show subtasks without changing card counts. Canceled top-level tasks stay hidden. Click a card or press Enter to open **Task details**. The board is read-only. Change status in the Work plan or task dialog.
+The **Kanban** board has stage swimlanes and four columns: **Blocked**, **Todo**, **In progress** and **Done**. Each displayed top-level task has one equal-height card. Select a parent card's **+N** button to show subtask cards in a muted band directly below its card row. Subtasks use their own status columns. Lines connect them to the parent. Opening another parent closes the first band. Column counts include only top-level cards. A canceled subtask appears in Done with its canceled icon. Canceled top-level tasks stay hidden. Select a card title or press Enter to open **Task details**. Hover or focus shows smooth dependency curves and dims other cards. The board is read-only. Change status in the Work plan or task dialog.
 
 ### Stage overview
 
@@ -94,7 +94,7 @@ Use **Diagrams to print** to select any one, any two or all three diagrams. Keep
 - When the primary pointer is touch, as on phones and most tablets, both menus open as bottom sheets.
 - Undo with Cmd/Ctrl+Z. Redo with Shift+Cmd/Ctrl+Z or Ctrl+Y.
 - Install the app as a PWA. It works offline after the first visit.
-- The diagram view, print selection, print detail choice and expanded tasks stay in this browser after a reload, also offline. Exports and backups do not include these viewer choices. An import does not change them.
+- The diagram view, print selection, print detail choice and shared expanded tasks stay in this browser after a reload, also offline. Kanban subtask bands start closed after reload. They do not change shared expanded tasks. Exports and backups do not include these viewer choices. An import does not change them.
 
 ### Languages
 

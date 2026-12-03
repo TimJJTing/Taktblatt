@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Each record has a number, a status and a date. Write a new record when a decision changes. ADR 23 amends ADR 4 and ADR 19 to ADR 22.
+Each record has a number, a status and a date. Write a new record when a decision changes. ADR 23 amends ADR 4 and ADR 19 to ADR 22. ADR 24 supersedes parts of ADR 22 and ADR 23 for Kanban.
 
 | No. | Title                                                                                            | Status                                                       | Date       |
 | --- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ | ---------- |
@@ -25,5 +25,6 @@ Each record has a number, a status and a date. Write a new record when a decisio
 | 19  | [Scene model and shared diagram layer](0019-scene-model.md)                                      | Accepted; amended (slices 3, 4, ADR 23); delivery superseded | 2026-11-11 |
 | 20  | [Diagram views and print selection](0020-diagram-views.md)                                       | Accepted (amended by ADR 23)                                 | 2026-11-17 |
 | 21  | [Route map](0021-route-map.md)                                                                   | Accepted (amended by ADR 23)                                 | 2026-11-14 |
-| 22  | [Kanban](0022-kanban.md)                                                                         | Accepted (leaf board superseded by ADR 23)                   | 2026-11-17 |
-| 23  | [Unified diagram language](0023-unified-diagram-language.md)                                     | Accepted                                                     | 2026-11-16 |
+| 22  | [Kanban](0022-kanban.md)                                                                         | Accepted (amended by ADR 23 and ADR 24)                      | 2026-11-17 |
+| 23  | [Unified diagram language](0023-unified-diagram-language.md)                                     | Accepted (amended by ADR 24)                                 | 2026-11-16 |
+| 24  | [Kanban subtask rows](0024-kanban-subtask-rows.md)                                               | Accepted                                                     | 2026-12-04 |

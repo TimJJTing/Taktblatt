@@ -182,7 +182,7 @@ components:
 
 **Creative North Star: "The Linienplan"**
 
-Taktblatt draws a plan the way a transit authority draws its network map. Each stage is a line with its own color. Each task is a station on that line. Dependencies are connectors that bend only at right angles and 45°. Milestones are interchange rings. The ground is white paper, and the ink is a cool near-black. Everything else stays quiet so that the lines carry the plan.
+Taktblatt draws a plan the way a transit authority draws its network map. Each stage is a line with its own color. Each task is a station on that line. Dependencies use connectors with right-angle and 45° bends. Kanban uses smooth dependency and family curves as the exception ([ADR 24](../docs/adr/0024-kanban-subtask-rows.md)). Milestones are interchange rings. The ground is white paper, and the ink is a cool near-black. Everything else stays quiet so that the lines carry the plan.
 
 The mood is precise and civic, like public wayfinding signage. Labels are exact, figures are tabular, and every mark means one thing. The system is also alive in motion. Every change in position moves through `motionDuration()`, so a reader can follow a task to its new place. When reduced motion is on, the change is immediate.
 
@@ -193,7 +193,7 @@ Screen and paper speak one language. The printed sheet is not an export of the s
 - White ground, cool ink, hairline rules; color belongs to the plan content.
 - Stage lines in eight curated colors, each at 4.5:1 or more against white.
 - Fully rounded task lines with station dots at each end.
-- Connectors without arrowheads, with right-angle and 45° bends.
+- Connectors without arrowheads, with right-angle and 45° bends. Kanban dependency and family lines use smooth curves above cards with ground casing.
 - Source Sans 3 everywhere, with tabular figures for dates, counts and targets.
 - Flat surfaces. Only layers that really float carry shadow or blur.
 - Every position change animates. Reduced motion makes it immediate.
@@ -234,7 +234,7 @@ The stage lines. A plan file stores the line by name (`blue`, `amber`, …), so 
 
 **The Paper Is Always White Rule.** Preview and print use light line values on Paper White in every screen theme. They show all routes at full strength, with no hover or focus dimming.
 
-**The Mix, Never Fade Rule.** Dim a diagram mark by mixing its color with the ground, never by reducing element opacity. Task lines and station dots stay opaque over connectors. Apply one dim level at a time.
+**The Mix, Never Fade Rule.** Dim a diagram mark by mixing its color with the ground, never by reducing element opacity. Task lines and station dots stay opaque over connectors. Apply one dim level at a time. In Kanban, mix the whole off-route card: border, status icon, title, owners, dates, ready light and toggle. Use the 30% source-color mix. Off-route cards are exempt from normal text and graphic contrast minimums during route focus. Full-strength cards retain those minimums. Keep focus outlines and family lines at full strength. Disable mixing in forced colors and preserve system colors.
 
 ## Typography
 
@@ -290,7 +290,7 @@ The system is flat. The workspace and paper use hairline rules and white space f
 
 ## Shapes
 
-The form language is the transit map. Task lines are fully rounded segments: 8px thick for top-level tasks and 6px for subtasks on screen. A white station dot, ringed in the line color, marks each unclipped end. Connectors are 2px Platform Gray strokes. They bend only at 90° and 45° and join at small interchange rings. Milestones are ink interchange rings or one of the other milestone symbols.
+The form language is the transit map. Task lines are fully rounded segments: 8px thick for top-level tasks and 6px for subtasks on screen. A white station dot, ringed in the line color, marks each unclipped end. Connectors are 2px Platform Gray strokes. They use 90° and 45° bends and join at small interchange rings. Kanban is the exception: use smooth curves above cards, with local-ground casing. Dependency curves align between status-icon centers and stop at the icon radius plus a 1–2 px gap. Family curves join the parent bottom edge to each subtask top edge, at station x coordinates. They must not cross parent text. Kanban family lines are thinner than dependency lines and stay at full strength while their band is open. See [ADR 24](../docs/adr/0024-kanban-subtask-rows.md). Milestones are ink interchange rings or one of the other milestone symbols.
 
 Corners are small and consistent. Stage badges and the Today tag have a 4px corner (`rounded.badge`). Buttons and inputs have 6px (`rounded.control`). The chart frame and stage cards have 8px (`rounded.frame`). Lines, owner chips, the tab bar and scrollbar thumbs are fully rounded (`rounded.line`).
 
@@ -321,6 +321,10 @@ Small controls keep their drawn size. A positioned control uses one transparent 
 
 - **Stage card:** on screen, 8px corners, a 1px Platform Rule border whose top edge takes the stage's line color, and 16px padding. On paper, square corners, a 3px top edge in the light line color, and 10px padding. Contents are a caption label, a headline, a short description and a bullet list of deliverables.
 - **Chart frame:** 8px corners and a Platform Rule border around the Gantt, flat.
+- **Kanban card:** fit every card to fixed slots, with equal height on each device. Use `calc(7.75rem + 2px)` for fine pointers and `calc(9rem + 2px)` for coarse pointers. At default text size, these are 126 px and 146 px. The control row is `1.5rem` or `2.75rem`. Reserve a two-line title, owners and dates without extra height. Paper uses a 75 px card with a 12 px icon inline with the title. Check 200% text size against the minimum Timeline region.
+- **Kanban subtask band:** use the neutral `--muted` surface, including its dark value. Show one band on screen. Give it a visible boundary in dark mode and a `CanvasText` or `GrayText` border in forced colors. Family curves stay full strength. All curves and the toggle icon use `CanvasText` strokes and `Canvas` casing in forced colors. Printed bands start with a visible parent caption.
+- **Kanban toggle:** use a drawn plus and total count when closed, and a drawn minus when open. Keep the width fixed in both states. Names are "Show subtasks of {task} ({count})" and "Hide subtasks of {task}". Grow and fade the band on entry; fade and shrink it on exit. Use `motionDuration(GEOMETRY_MOTION_MS)`, or immediate changes with reduced motion.
+- **Kanban overlay:** place it inside strip content at `z-index: 10`. Raise focus-visible cards to 15. Keep the sticky stage column at 20 and header at 30. Scroll with content coordinates; update clipping and visibility on scroll. Use 4 px dependency casing and 3 px family casing on screen. Match the casing to each local surface, including `--muted` in the band. See [section 5.15](../docs/spec/kanban.md#515-kanban).
 
 ### Inputs / Fields
 
@@ -344,7 +348,7 @@ The Gantt's signature mark. A top-level line is 8px thick, and a subtask line is
 
 ### Route Highlight
 
-Hover or focus on a task lights its dependency route. The route's lines and connectors stay at full strength, and every other mark mixes toward the ground. The first hover route waits 300ms, and a switch to another row waits 120ms. When the pointer leaves, the route stays for 250ms. Keyboard focus shows the route at once. On a touch screen, a tap toggles it. Paper never dims.
+Hover or focus on a task lights its dependency route. The route's lines and connectors stay at full strength, and off-route marks mix toward the ground. In Kanban, this includes all card text, metadata, status icons, ready lights, borders and toggle marks. Focus outlines and family lines stay at full strength. The first hover route waits 300ms, and a switch to another row waits 120ms. When the pointer leaves, the route stays for 250ms. Keyboard focus shows the route at once. On a touch screen, a tap toggles it. Paper never dims.
 
 ### Today Line and Tag
 

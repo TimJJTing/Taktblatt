@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-11-17). Decided 2026-11-13. Amended 2026-11-16 by [ADR 23](0023-unified-diagram-language.md): the leaf board decision is superseded.
 
+**Superseded in part by [ADR 24](0024-kanban-subtask-rows.md) (2026-12-04).** It replaces Kanban card sizing, shared expansion, family detail and visible summaries, connector geometry and layering, and limited route dimming. It also defines the Kanban exception to the 90°/45° bend rule. Conflicting text below is historical. See [section 5.15](../spec/kanban.md#515-kanban) for the current contract.
+
 ## Amendment (2026-11-16)
 
 [ADR 23](0023-unified-diagram-language.md) supersedes these parts of this record. [Specification section 5.15](../spec/kanban.md#515-kanban) defines the current behavior.

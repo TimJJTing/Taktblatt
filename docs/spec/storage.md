@@ -47,7 +47,7 @@ The viewer state is for one browser only. It is not in the plan file. The export
 - the selected diagram view, shared by all plans;
 - the diagrams selected for print, shared by all plans;
 - whether printed diagrams show subtasks, shared by all plans;
-- the expanded tasks, for each plan (shared by the Work plan, Gantt, Route map and Kanban);
+- the expanded tasks, for each plan (shared by the Work plan, Gantt and Route map);
 - the pinned state and the height of the Timeline section;
 - whether the Timeline legends are collapsed in split view;
 - the width ratio of the split view;
@@ -66,6 +66,8 @@ The app keeps the expanded tasks, the Timeline settings and the layout settings 
 `printSubtasks` is the global print detail preference under `taktblatt:ui`. Its visible name is "Show subtasks in printed diagrams". It is a boolean. Its default is `false`. An absent or invalid value gives the default and does not reset other viewer fields. It applies to every selected diagram. It is independent of `expanded`, `diagramView` and `printDiagrams`. Refer to [section 7](print.md#7-preview-and-print).
 
 None of these three fields changes plan data, backup data, export data or undo history. None requires a plan schema change. All three choices work after a reload, also offline.
+
+Kanban keeps one local open parent id while its view is mounted. It does not use or write `expanded`. Reload, remount and plan activation close its subtask band. Do not save this id in viewer storage, plan files, exports, backups or undo history. Refer to [section 5.15](kanban.md#515-kanban).
 
 ### 4.5 Undo
 
