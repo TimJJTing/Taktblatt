@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 2,
-	"generatedAt": "2026-11-24T17:05:54.481Z",
+	"generatedAt": "2026-12-03T17:26:26.310Z",
 	"title": "Design System: Taktblatt",
 	"extensions": {
 		"colorMeta": {
@@ -167,21 +167,6 @@
 					"#FE8678",
 					"#FEBFB6",
 					"#FEE9E6"
-				]
-			},
-			"ready-green": {
-				"role": "tertiary",
-				"displayName": "Ready Green",
-				"canonical": "#2E9D5B",
-				"tonalRamp": [
-					"#030E06",
-					"#003015",
-					"#015429",
-					"#057A40",
-					"#33A15F",
-					"#5EC782",
-					"#AAE1B9",
-					"#E1F4E6"
 				]
 			},
 			"night-ground": {
@@ -603,6 +588,51 @@
 					"#EECB98",
 					"#F9EDDB"
 				]
+			},
+			"ready-green": {
+				"role": "tertiary",
+				"displayName": "Ready Green",
+				"canonical": "oklch(0.68 0.17 150)",
+				"tonalRamp": [
+					"#001400",
+					"#003600",
+					"#005500",
+					"#007921",
+					"#009E47",
+					"#43C46B",
+					"#9DE1AB",
+					"#DFF5E3"
+				]
+			},
+			"ready-green-night": {
+				"role": "tertiary",
+				"displayName": "Ready Green (night)",
+				"canonical": "oklch(0.75 0.17 150)",
+				"tonalRamp": [
+					"#001400",
+					"#003600",
+					"#005500",
+					"#007921",
+					"#009E47",
+					"#43C46B",
+					"#9DE1AB",
+					"#DFF5E3"
+				]
+			},
+			"paper-ready-green": {
+				"role": "tertiary",
+				"displayName": "Paper Ready Green",
+				"canonical": "#2E9D5B",
+				"tonalRamp": [
+					"#030E06",
+					"#003015",
+					"#015429",
+					"#057A40",
+					"#33A15F",
+					"#5EC782",
+					"#AAE1B9",
+					"#E1F4E6"
+				]
 			}
 		},
 		"typographyMeta": {
@@ -670,7 +700,7 @@
 			{
 				"name": "glass-tab-bar",
 				"value": "0 8px 24px -6px rgb(0 0 0 / 0.25), 0 2px 6px rgb(0 0 0 / 0.08)",
-				"purpose": "The floating mobile tab bar, with inner highlights and a 20px backdrop blur."
+				"purpose": "The floating mobile tab bar, with inner highlights and a 20px backdrop blur. Dark mode uses 0.5 and 0.2. Reduced transparency and forced colors remove it."
 			}
 		],
 		"motion": [
@@ -756,6 +786,13 @@
 			"css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--foreground, #1A1D23); cursor: pointer; transition: background-color 150ms; } .ds-btn-ghost:hover { background: var(--muted, #F3F4F6); } .ds-btn-ghost:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground, #1A1D23) 50%, transparent); }"
 		},
 		{
+			"name": "Destructive Button",
+			"kind": "button",
+			"description": "Delete and discard actions only: a Signal Red tint, never a solid red fill.",
+			"html": "<button class=\"ds-btn-destructive\">Delete plan</button>",
+			"css": ".ds-btn-destructive { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, sans-serif; height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 6px; background: color-mix(in oklab, var(--destructive, #C8352D) 10%, transparent); color: var(--destructive, #C8352D); font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms; } .ds-btn-destructive:hover { background: color-mix(in oklab, var(--destructive, #C8352D) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; border-color: color-mix(in oklab, var(--destructive, #C8352D) 40%, transparent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive, #C8352D) 20%, transparent); } .ds-btn-destructive:active { transform: translateY(1px); }"
+		},
+		{
 			"name": "Text Field",
 			"kind": "input",
 			"refersTo": "input",
@@ -777,7 +814,7 @@
 			"refersTo": "owner-chip",
 			"description": "Owners in the work plan table.",
 			"html": "<span class=\"ds-owner-chip\">Noor</span> <span class=\"ds-owner-chip\">Kai</span>",
-			"css": ".ds-owner-chip { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, sans-serif; display: inline-flex; align-items: center; height: 20px; padding: 2px 8px; border-radius: 9999px; background: var(--muted, #F3F4F6); color: var(--muted-foreground, #505663); font-size: 12px; font-weight: 500; }"
+			"css": ".ds-owner-chip { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, sans-serif; display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 9999px; background: var(--muted, #F3F4F6); color: color-mix(in oklab, var(--foreground, #1A1D23) 80%, transparent); font-size: 12px; font-weight: 500; }"
 		},
 		{
 			"name": "Stage Card",
@@ -799,12 +836,12 @@
 			"kind": "nav",
 			"description": "The floating bottom tabs on narrow screens.",
 			"html": "<div class=\"ds-tabbar\" role=\"tablist\"><span class=\"ds-tab ds-tab-on\" role=\"tab\" aria-selected=\"true\">Overview</span><span class=\"ds-tab\" role=\"tab\" aria-selected=\"false\">Work plan</span></div>",
-			"css": ".ds-tabbar { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, sans-serif; display: inline-flex; padding: 4px; border-radius: 9999px; background: color-mix(in oklab, var(--background, #FFFFFF) 55%, transparent); backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 0 0 1px color-mix(in oklab, var(--foreground, #1A1D23) 10%, transparent), 0 8px 24px -6px rgb(0 0 0 / 0.25), 0 2px 6px rgb(0 0 0 / 0.08); } .ds-tab { padding: 10px 16px; border-radius: 9999px; color: var(--muted-foreground, #505663); font-size: 13px; cursor: pointer; transition: background-color 200ms, color 200ms; } .ds-tab:hover { color: var(--foreground, #1A1D23); } .ds-tab-on { background: color-mix(in oklab, var(--background, #FFFFFF) 85%, transparent); color: var(--foreground, #1A1D23); }"
+			"css": ".ds-tabbar { font-family: 'Source Sans 3 Variable', 'Source Sans 3', system-ui, sans-serif; display: inline-flex; padding: 4px; border-radius: 9999px; background: color-mix(in oklab, var(--background, #FFFFFF) 55%, transparent); backdrop-filter: blur(20px) saturate(1.8); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 0 0 1px color-mix(in oklab, var(--foreground, #1A1D23) 10%, transparent), 0 8px 24px -6px rgb(0 0 0 / 0.25), 0 2px 6px rgb(0 0 0 / 0.08); } .ds-tab { padding: 10px 16px; border-radius: 9999px; color: var(--muted-foreground, #505663); font-size: 13px; cursor: pointer; transition: background-color 200ms, color 200ms; } .ds-tab:hover { color: var(--foreground, #1A1D23); } .ds-tab-on { background: color-mix(in oklab, var(--background, #FFFFFF) 85%, transparent); color: var(--foreground, #1A1D23); } @media (prefers-reduced-transparency: reduce), (forced-colors: active) { .ds-tabbar { background: var(--background, #FFFFFF); backdrop-filter: none; outline: 1px solid var(--foreground, #1A1D23); outline-offset: -1px; box-shadow: none; } }"
 		}
 	],
 	"narrative": {
 		"northStar": "The Linienplan",
-		"overview": "**Creative North Star: \"The Linienplan\"**\n\nTaktblatt draws a plan the way a transit authority draws its network map. Each stage is a line with its own color. Each task is a station on that line. Dependencies are connectors that bend only at right angles and 45°. Milestones are interchange rings. The ground is white paper, and the ink is a cool near-black. Everything else stays quiet so that the lines carry the plan.\n\nThe mood is precise and civic, like public wayfinding signage. Labels are exact, figures are tabular, and every mark means one thing. The system is also alive in motion. Every change in position moves through `motionDuration()`, so a reader can follow a task to its new place. When reduced motion is on, the change is immediate.\n\nScreen and paper speak one language. The printed sheet is not an export of the screen. It is the same diagram at a smaller scale, always on white, with every route at full strength. Dark mode exists for the screen only. It moves the ground to night (#13161A) and lifts each line color so that it stays legible.",
+		"overview": "Taktblatt draws a plan the way a transit authority draws its network map. Each stage is a line with its own color. Each task is a station on that line. Dependencies are connectors that bend only at right angles and 45°. Milestones are interchange rings. The ground is white paper, and the ink is a cool near-black. Everything else stays quiet so that the lines carry the plan.\n\nThe mood is precise and civic, like public wayfinding signage. Labels are exact, figures are tabular, and every mark means one thing. The system is also alive in motion. Every change in position moves through `motionDuration()`, so a reader can follow a task to its new place. When reduced motion is on, the change is immediate.\n\nScreen and paper speak one language. The printed sheet is not an export of the screen. It is the same diagram at a smaller scale, always on white, with every route at full strength. Dark mode exists for the screen only. It moves the ground to night (#13161A) and lifts each line color so that it stays legible.",
 		"keyCharacteristics": [
 			"White ground, cool ink, hairline rules; color belongs to the plan content.",
 			"Stage lines in eight curated colors, each at 4.5:1 or more against white.",
