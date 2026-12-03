@@ -316,7 +316,7 @@ test.describe('work plan', () => {
 		await page.getByRole('radio', { name: 'violet' }).click();
 		await expect(last.getByTestId('stage-color')).toHaveAttribute(
 			'aria-label',
-			'Stage color: violet'
+			'S4 · Stage color: violet'
 		);
 
 		await last.getByTestId('stage-menu').click();
@@ -336,9 +336,9 @@ test.describe('work plan', () => {
 		await openExample(page);
 		await selectTab(page, 'Work plan');
 		for (let i = 0; i < 3; i++) await page.getByTestId('add-stage').click();
-		const swatch = stage(page, 5).getByTestId('stage-color');
-		await swatch.scrollIntoViewIfNeeded();
-		// Put the swatch near the bottom edge, so the popover opens below the fold.
+		const badge = stage(page, 5).getByTestId('stage-color');
+		await badge.scrollIntoViewIfNeeded();
+		// Put the badge near the bottom edge, so the popover opens below the fold.
 		const scroller = await groupScroller(page, 'work-plan');
 		await scroller.evaluate((element) => (element.scrollTop += 80));
 		const monitor = await scroller.evaluateHandle((element) => {
@@ -379,7 +379,7 @@ test.describe('work plan', () => {
 		};
 		try {
 			expect(await monitor.evaluate(({ baseline }) => baseline)).toBeGreaterThan(0);
-			await swatch.click();
+			await badge.click();
 			const palette = stageColorPalette(page);
 			const content = page.locator('[data-slot="popover-content"]');
 			await expect(palette).toBeVisible();
@@ -387,8 +387,8 @@ test.describe('work plan', () => {
 			await waitForAnimations(content);
 			await assertNoScroll();
 			await palette.getByRole('radio', { name: /^violet\b/ }).click();
-			await expect(swatch).toHaveAttribute('aria-label', 'Stage color: violet');
-			await expect(swatch).toBeFocused();
+			await expect(badge).toHaveAttribute('aria-label', 'S6 · Stage color: violet');
+			await expect(badge).toBeFocused();
 			await expect(palette).toHaveCount(0);
 			await expect(content).toHaveCount(0);
 			await assertNoScroll();

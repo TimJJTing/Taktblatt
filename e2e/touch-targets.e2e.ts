@@ -71,7 +71,8 @@ test.describe('touch targets', () => {
 				.closest('[data-testid="stage"]')!
 				.querySelector('[data-testid="stage-color"]')!
 				.getBoundingClientRect();
-			return b.left - 5 - (a.right + 2);
+			// The handle and the badge each extend their hit area by 2 px.
+			return b.left - 2 - (a.right + 2);
 		});
 		expect(gap).toBeGreaterThanOrEqual(0);
 		await selectTab(page, 'Overview');

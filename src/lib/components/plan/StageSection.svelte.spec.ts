@@ -24,23 +24,25 @@ describe('stage heading signs', () => {
 		});
 	});
 
-	it('shows S1 with the editable stage title and keeps the color picker', async () => {
+	it('uses the badge as the color picker without adding it to the stage names', async () => {
 		const screen = await render(StageSectionTest, { workspace: ws });
-		const heading = screen.container.querySelector('h3')!;
-		const badge = heading.querySelector('.stage-badge');
-		expect(badge?.textContent?.trim()).toBe('S1');
-		expect(badge?.closest('[aria-hidden="true"]')).not.toBeNull();
+		const badge = screen.getByTestId('stage-color');
+		await expect.element(badge).toHaveTextContent('S1');
+		await expect.element(badge).toHaveAccessibleName('S1 · Stage color: blue');
+		expect(badge.element().tagName).toBe('BUTTON');
+		expect(badge.element().classList.contains('stage-badge')).toBe(true);
+		expect(screen.container.querySelectorAll('header .stage-badge')).toHaveLength(1);
 		await expect.element(screen.getByRole('heading', { level: 3 })).toHaveAccessibleName(/Prepare/);
 		await expect.element(screen.getByRole('heading', { level: 3 })).not.toHaveAccessibleName(/S1/);
 		await expect.element(screen.getByRole('region')).not.toHaveAccessibleName(/S1/);
 		await expect.element(screen.getByTestId('stage-title')).toHaveTextContent('Prepare');
-		await screen.getByTestId('stage-color').click();
+		await badge.click();
 		await expect.element(screen.getByRole('radiogroup')).toBeVisible();
 		await screen.getByRole('radio', { name: 'violet', exact: true }).click();
 		expect(ws.plan.stages[0].color).toBe('violet');
-		await expect
-			.poll(() => document.activeElement)
-			.toBe(screen.getByTestId('stage-color').element());
+		await expect.element(badge).toHaveAccessibleName('S1 · Stage color: violet');
+		await expect.poll(() => document.querySelector('[role="radiogroup"]')).toBeNull();
+		await expect.poll(() => document.activeElement).toBe(badge.element());
 	});
 });
 

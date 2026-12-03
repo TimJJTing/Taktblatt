@@ -11,7 +11,6 @@
 	import { fade } from 'svelte/transition';
 	import { dragHandle } from 'svelte-dnd-action';
 	import AddLine from '#lib/components/edit/AddLine.svelte';
-	import StageBadge from '#lib/components/diagram/StageBadge.svelte';
 	import AnimatedNumber from '#lib/components/edit/AnimatedNumber.svelte';
 	import DeleteConfirm from '#lib/components/app/DeleteConfirm.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -128,33 +127,35 @@
 		>
 			<GripVerticalIcon class="size-4" aria-hidden="true" />
 		</div>
-		<StageColorPicker
-			value={stage.color}
-			used={otherColors}
-			onChange={(color) => updateStage(ws, stage.id, { color })}
-		/>
-		<h3
-			id="stage-{stage.id}-title"
-			class="flex min-w-0 items-baseline gap-1 text-base font-semibold"
-		>
-			<span class="flex min-w-0 items-baseline">
-				<span class="flex shrink-0 items-baseline gap-1 whitespace-pre">
-					<span aria-hidden="true">
-						<StageBadge color={stage.color} label={m.stage_badge({ n: number })} />
-					</span>{stageLabelParts[0]}
-				</span>
-				<span class="min-w-0"><StageTitle {stage} {number} /></span>
-				{#if stageLabelParts[1]}<span class="shrink-0 whitespace-pre">{stageLabelParts[1]}</span
-					>{/if}
+		<!-- The badge box has the height of the first editable title line (28 px), so the badge centers on that line. -->
+		<div class="flex min-w-0 items-start gap-2">
+			<span class="flex h-7 shrink-0 items-center">
+				<StageColorPicker
+					value={stage.color}
+					{number}
+					used={otherColors}
+					onChange={(color) => updateStage(ws, stage.id, { color })}
+				/>
 			</span>
-			{#if months}
-				<span
-					class="shrink-0 font-normal text-muted-foreground tabular-nums"
-					transition:fade={{ duration: motionDuration(150) }}
-					>{m.parenthetical({ text: months })}</span
-				>
-			{/if}
-		</h3>
+			<h3
+				id="stage-{stage.id}-title"
+				class="flex min-w-0 items-baseline gap-1 text-base font-semibold"
+			>
+				<span class="flex min-w-0 items-baseline">
+					<span class="shrink-0 whitespace-pre">{stageLabelParts[0]}</span>
+					<span class="min-w-0"><StageTitle {stage} {number} /></span>
+					{#if stageLabelParts[1]}<span class="shrink-0 whitespace-pre">{stageLabelParts[1]}</span
+						>{/if}
+				</span>
+				{#if months}
+					<span
+						class="shrink-0 font-normal text-muted-foreground tabular-nums"
+						transition:fade={{ duration: motionDuration(150) }}
+						>{m.parenthetical({ text: months })}</span
+					>
+				{/if}
+			</h3>
+		</div>
 		<div class="ml-auto flex shrink-0 items-center gap-2">
 			<span
 				class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"

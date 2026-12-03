@@ -97,7 +97,7 @@
 
 ### 5.6 Work plan
 
-- **Stage header:** a stage badge S1, S2, …, the color picker, "Stage N · Title (months)" and "x / y done · z in progress". The badge uses the same form as the stage legend. A 2 px stage-color rule sits below the heading. The printed work plan uses the same badge and rule forms. Hide the in-progress part when z is 0. Animate both counts. Use the same text on printed sheets. Keep the word order and punctuation in translation messages. Click the title to edit it. When the header is too wide for the screen, the progress and the stage menu move to a second line.
+- **Stage header:** a stage badge S1, S2, … that opens the color picker, "Stage N · Title (months)" and "x / y done · z in progress". The badge uses the same form as the stage legend. The badge, title, months, progress and menu share one vertical center. The badge centers on the first title line and has an 8 px gap to the title. A 2 px stage-color rule sits below the heading. The printed work plan uses the same badge and rule forms. Hide the in-progress part when z is 0. Animate both counts. Use the same text on printed sheets. Keep the word order and punctuation in translation messages. Click the title to edit it. When the header is too wide for the screen, the progress and the stage menu move to a second line.
 - **Sticky stage headers:** while a stage scrolls, its header stays at the top of the Work plan region: the top of the Work plan pane in split view, or below a pinned Timeline section with tabs. The header stays within its stage. It scrolls out when the stage ends.
   - The app header and a pinned Timeline section stay above every stage header throughout scrolling. This includes the outgoing header when the next stage takes its place. Stage headers do not cover their content or controls.
   - From a stage width of 640 px, the table column headers and rule stay below the stage header. Their offset uses the current stage header height.
@@ -108,6 +108,12 @@
   - Sticky offsets, focus offsets and label jumps include the full 2 px stage rule. The rule does not cover task controls.
   - Preview and printed sheets keep their existing headers, content and pagination. Sticky workspace headers do not appear on sheets.
 - **Color picker:** a curated palette of 8 colors. The picker shows a warning when two stages have similar colors. A new stage gets the next unused color.
+  - The stage badge in the stage header is the trigger. Click it, or press Enter or Space on it, to open the palette. There is no separate color control. Badges in the diagram views, legends and sheets stay static labels.
+  - At rest the badge has the same form as the stage legend badge. On hover the pointer changes to a hand and a thin ring in the `ring` token shows around the badge. On a badge with the duplicate-color ring, hover moves that ring out by 1 px. Keyboard focus shows the standard focus ring. Animate the ring through `motionDuration`.
+  - When another stage uses the same color, the badge has a ring in the `warning` token. Ring offsets use the ground color in both themes.
+  - The accessible name starts with the visible badge text, for example "S1 · Stage color: blue". The stage heading does not include the badge in its accessible name.
+  - The hit area is 24 px × 24 px or more. It does not overlap the drag handle.
+  - After a color choice, the palette closes and focus goes back to the badge.
 - **Stage order:** a drag handle (it also works with the keyboard), and **Move up** and **Move down** in the stage menu.
 - **Add stage:** a "+" line between two stages and after the last stage. It adds an empty stage. An empty stage stays after blur.
 - **Delete stage…:** in the stage menu. The confirmation shows the effect, for example "Tasks deleted with the stage: 5. Other tasks that depend on them: 2." The app deletes the tasks of the stage. You can undo it.
