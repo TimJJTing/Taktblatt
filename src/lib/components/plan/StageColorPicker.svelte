@@ -1,8 +1,12 @@
-<!-- The stage color swatch. It opens the curated palette. A color that another stage uses has a warning. -->
+<!--
+	The Work plan stage badge opens the curated color palette.
+	A color that another stage uses has a warning ring.
+-->
 <script lang="ts">
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import { mergeProps } from 'bits-ui';
 	import Hint from '#lib/components/app/Hint.svelte';
+	import StageBadge from '#lib/components/diagram/StageBadge.svelte';
 	import { focusRadio, radioGroupIndex } from '#lib/browser/keyboard.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import { STAGE_COLOR_KEYS, type StageColor } from '#lib/domain/palette.ts';
@@ -13,12 +17,13 @@
 
 	interface Props {
 		value: StageColor;
+		number: number;
 		/** Colors of the other stages. */
 		used: readonly StageColor[];
 		onChange: (color: StageColor) => void;
 	}
 
-	let { value, used, onChange }: Props = $props();
+	let { value, number, used, onChange }: Props = $props();
 	let open = $state(false);
 	let group = $state<HTMLDivElement | null>(null);
 	let focusedColor = $state<StageColor | null>(null);
@@ -37,18 +42,31 @@
 		focusRadio(group, next);
 	}
 	const duplicate = $derived(used.includes(value));
+	const label = $derived(m.stage_badge({ n: number }));
 </script>
 
 <Popover.Root {open} {onOpenChange}>
-	<Popover.Trigger
-		class={cn(
-			"relative size-3.5 shrink-0 rounded-[4px] transition-transform outline-none after:absolute after:-inset-[5px] after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-			duplicate && 'ring-2 ring-warning ring-offset-1'
-		)}
-		style="background: {stageColorVar(value)}; transition-duration: {motionDuration(150)}ms"
-		aria-label={m.stage_color({ color: colorName(value) })}
-		data-testid="stage-color"
-	/>
+	<Popover.Trigger>
+		{#snippet child({ props })}
+			<StageBadge
+				{...props}
+				as="button"
+				color={value}
+				{label}
+				class={cn(
+					"relative cursor-pointer ring-offset-background outline-none after:absolute after:-inset-0.5 after:content-[''] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+					duplicate
+						? 'ring-2 ring-warning ring-offset-1 hover:ring-offset-2'
+						: 'hover:ring-1 hover:ring-ring'
+				)}
+				aria-label={m.label_qualifier({
+					name: label,
+					qualifier: m.stage_color({ color: colorName(value) })
+				})}
+				data-testid="stage-color"
+			/>
+		{/snippet}
+	</Popover.Trigger>
 	<Popover.Content
 		class="w-auto p-2"
 		align="start"

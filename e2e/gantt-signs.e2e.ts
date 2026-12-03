@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import {
 	addWorkspaceOverflow,
 	expectBadgeContrast,
@@ -39,8 +39,18 @@ for (const width of [1800, 390]) {
 		await selectTab(page, 'Work plan');
 		await expect(badge).toHaveText('S1');
 		await expect(heading.getByTestId('stage-color')).toBeVisible();
+		const center = async (locator: Locator) => {
+			const box = (await locator.boundingBox())!;
+			return box.y + box.height / 2;
+		};
+		// The first line of the editable title is 28 px high, also when the title wraps.
+		const titleCenter = (await heading.getByTestId('stage-title').boundingBox())!.y + 14;
+		expect(Math.abs((await center(badge)) - titleCenter)).toBeLessThanOrEqual(1);
 		if (width === 390) {
 			await expect.poll(async () => (await heading.boundingBox())!.height).toBeGreaterThan(40);
+		} else {
+			for (const part of [heading.getByTestId('stage-progress'), heading.getByTestId('stage-menu')])
+				expect(Math.abs((await center(part)) - titleCenter)).toBeLessThanOrEqual(1);
 		}
 		await expectStickyStageStack(stage(page, 0));
 		await expectStageRule(stage(page, 0));

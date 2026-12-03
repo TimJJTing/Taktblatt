@@ -9,7 +9,7 @@
 - Ink `#1A1D23`. Secondary text `#505663` and `#5A6070`. Rules `#C9CDD4` and `#DDE0E5`. Neutral fill `#EEF0F3`.
 - The ready light uses the paper color token `--color-paper-ready`, with value `#2E9D5B`. Preview and print use this token in every screen theme.
 - Dotted cycle connectors use `--color-paper-warning`, with value `#C8352D`. Its contrast against white paper is 5.25:1. It passes WCAG AA for normal text and graphics. The screen uses the `destructive` token. Gantt dependency connectors have no arrowheads.
-- Dependency warning icons and borders use the `warning` token. It reuses Signal Line Amber: `#A0690A` in light mode and `#E6A940` in dark mode. The stage color picker uses the same token for duplicate-color rings and decorative dots.
+- Dependency warning icons and borders use the `warning` token. It reuses Signal Line Amber: `#A0690A` in light mode and `#E6A940` in dark mode. The stage color picker uses the same token for the duplicate-color ring on the stage badge and for decorative dots.
 - Stage palette: 8 colors. Each light value has a contrast of at least 4.5:1 against white. Each dark value has a contrast of at least 6:1 against the dark ground (`#13161A`). Stage badge text is white in light mode and `#13161A` in dark mode. Band palette: 4 light tints. Dark band tints use the dark stage values at 14% opacity. Gray uses white at 7% opacity.
 
 ### 9.1 Shared diagram signs

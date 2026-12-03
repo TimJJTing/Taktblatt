@@ -230,7 +230,7 @@ The stage lines. A plan file stores the line by name (`blue`, `amber`, …), so 
 
 ### Named Rules
 
-**The Lines Carry the Color Rule.** Only plan content is colored: stage lines, bands and status signals. Chrome stays ink on white. Never use a stage color for a button, link or menu.
+**The Lines Carry the Color Rule.** Only plan content is colored: stage lines, bands and status signals. Chrome stays ink on white. Never use a stage color for a button, link or menu. Exception: a color control can show the stage color that it edits, such as the Work plan stage badge and the palette colors.
 
 **The Paper Is Always White Rule.** Preview and print use light line values on Paper White in every screen theme. They show all routes at full strength, with no hover or focus dimming.
 
@@ -336,7 +336,7 @@ Small controls keep their drawn size. A positioned control uses one transparent 
 
 ### Stage Badge and Stage Rule
 
-The stage label (S1, S2, …) on the line color, with a 4px corner and semibold (600) caption-size text with tabular figures. Text is white on light fills and Night Ground on dark fills, at 4.5:1 or more. Under each work plan stage heading, a 4px rule in the line color runs the width of the table. On paper, badges always use the light line value and have no transitions.
+The stage label (S1, S2, …) on the line color, with a 4px corner and semibold (600) caption-size text with tabular figures. Text is white on light fills and Night Ground on dark fills, at 4.5:1 or more. Under each work plan stage heading, a 4px rule in the line color runs the width of the table. On paper, badges always use the light line value and have no transitions. In the Work plan stage header the badge is the color picker trigger: a thin `ring` on hover, the standard focus ring, and a `warning` ring when another stage uses the same color.
 
 ### Task Line and Station Dot
 
