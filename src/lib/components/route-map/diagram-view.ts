@@ -91,5 +91,5 @@ export const view: DiagramViewDefinition = {
 		},
 		component: PrintRouteMap
 	},
-	motion: { routerId: 'route-map', connectorSchema: 'route-map-v4' }
+	motion: { routerId: 'route-map', connectorSchema: 'route-map-v1' }
 };

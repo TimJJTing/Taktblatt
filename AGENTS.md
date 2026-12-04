@@ -68,6 +68,8 @@ Use specification-driven development (SDD) and test-driven development (TDD) for
 
 Before changing the project file schema, ask the user whether to bump `schemaVersion`. This schema covers exported plan files, backup files, and stored plan data defined in `src/lib/domain/schema.ts`; it is separate from the package version. Wait for the answer before making the schema change. Update `SCHEMA_VERSION`, compatibility handling, tests, and documentation as agreed.
 
+Do not bump versions before the first publish. The first publish is the first merge into the publish branch. That branch does not exist yet. Until then, keep `schemaVersion` and the connector schema ids of the diagram views (for example `kanban-v1` and `route-map-v1`) at their current values, and change the related code in place. Until then, you can also edit ADRs in place. You do not need a superseding ADR or an amendment note for a changed decision.
+
 ## Testing Guidelines
 
 Use the Playwright agent CLI for interactive browser checks. Follow [README browser automation instructions](README.md#browser-automation-for-coding-agents) for setup and commands, then read `.agents/skills/playwright-cli/SKILL.md`. Substitute `pnpm browser` for `playwright-cli` in skill examples. Close the browser session when finished.
