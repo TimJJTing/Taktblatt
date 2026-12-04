@@ -46,7 +46,7 @@ Work plan, Gantt and Route map share the expanded tasks for each plan. Use the s
 
 The **Route map** shows workflow without a time scale. Colored rails join tasks of a stage. A rail alone does not prove a stored dependency. Ordinary dependencies between stages have thin paths with an open chevron at the waiting task. Stations on these paths have transfer capsules. An expanded family has a connected double-line branch in the stage color. Each task name has a status icon. The first station of each stage has a stage badge. Hover or focus shows the dependency route. Cycles have red dotted paths. A status key and family summaries explain task state. The map has no ready light.
 
-![The Kanban board with stage swimlanes](docs/screenshots/kanban.png)
+![The Kanban board with stage swimlanes and the open subtask band of Soil preparation](docs/screenshots/kanban.png)
 
 The **Kanban** board has stage swimlanes and four columns: **Blocked**, **Todo**, **In progress** and **Done**. Each displayed top-level task has one equal-height card. Select a parent card's **+N** button to show subtask cards in a muted band directly below its card row. Subtasks use their own status columns. Lines connect them to the parent. Opening another parent closes the first band. Column counts include only top-level cards. A canceled subtask appears in Done with its canceled icon. Canceled top-level tasks stay hidden. Select a card title or press Enter to open **Task details**. Hover or focus shows smooth dependency curves and dims other cards. The board is read-only. Change status in the Work plan or task dialog.
 
