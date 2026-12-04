@@ -53,7 +53,7 @@
 
 <div
 	role="group"
-	class="card relative flex min-w-0 flex-col gap-1 rounded-md border bg-background p-2 text-sm"
+	class="card relative grid min-w-0 gap-1 rounded-md border bg-background p-2 text-sm"
 	style:border-color={`color-mix(in oklab, var(--muted-foreground) ${level}%, var(--background))`}
 	style:transition-duration="{motionDuration(150)}ms"
 	data-diagram-task={card.id}
@@ -72,40 +72,10 @@
 			event.pointerType
 		)}
 >
-	<div class="flex min-w-0 items-start gap-1">
-		<Hint text={title}
-			>{#snippet child({ props })}<button
-					{...mergeProps(props, {
-						onclick: (event: MouseEvent) => openDetails(event.currentTarget as HTMLElement),
-						onkeydown: (event: KeyboardEvent) => onNavigate(event, card.id)
-					})}
-					type="button"
-					class="order-2 flex min-h-6 min-w-0 flex-1 items-start gap-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-ring"
-					aria-label={label}
-					aria-describedby={[
-						descId,
-						summary ? summaryId : '',
-						typeof props['aria-describedby'] === 'string' ? props['aria-describedby'] : ''
-					]
-						.filter(Boolean)
-						.join(' ')}
-					data-diagram-label={card.id}
-					data-route-target={card.id}
-					data-route-focus="keyboard"
-					use:target={card.id}
-				>
-					<span class="mt-1.5" aria-hidden="true"
-						><ReadyDot readiness={card.readiness} reserve /></span
-					><span
-						class:line-through={card.status === 'done'}
-						class:text-muted-foreground={card.status === 'done'}
-						class="title min-w-0 font-medium wrap-anywhere">{title}</span
-					>
-				</button>{/snippet}</Hint
-		>
+	<div class="flex min-w-0 items-center justify-between">
 		<button
 			type="button"
-			class="order-1 flex size-6 shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
+			class="flex size-6 shrink-0 items-center justify-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
 			aria-label={m.kanban_route_action({ task: title })}
 			data-route-touch
 			data-route-target={card.id}
@@ -121,20 +91,58 @@
 				><TaskStatusIcon status={card.status} /></span
 			></button
 		>
+		<!-- Reserve the inline-end slot for the parent toggle. -->
+		<span class="h-full w-11 shrink-0" aria-hidden="true"></span>
 	</div>
-	{#if summary}<p
-			id={summaryId}
-			class="text-xs wrap-anywhere text-muted-foreground"
-			data-testid="kanban-card-summary"
-		>
+	<Hint text={title}
+		>{#snippet child({ props })}<button
+				{...mergeProps(props, {
+					onclick: (event: MouseEvent) => openDetails(event.currentTarget as HTMLElement),
+					onkeydown: (event: KeyboardEvent) => onNavigate(event, card.id)
+				})}
+				type="button"
+				class="flex h-full min-h-0 min-w-0 items-start gap-1 rounded-sm text-left text-sm leading-5 focus-visible:outline-2 focus-visible:outline-ring"
+				aria-label={label}
+				aria-describedby={[
+					descId,
+					summary ? summaryId : '',
+					typeof props['aria-describedby'] === 'string' ? props['aria-describedby'] : ''
+				]
+					.filter(Boolean)
+					.join(' ')}
+				data-diagram-label={card.id}
+				data-route-target={card.id}
+				data-route-focus="keyboard"
+				use:target={card.id}
+			>
+				<span class="mt-1.5" aria-hidden="true"
+					><ReadyDot readiness={card.readiness} reserve /></span
+				><span
+					class:line-through={card.status === 'done'}
+					class:text-muted-foreground={card.status === 'done'}
+					class="title min-w-0 font-medium wrap-anywhere">{title}</span
+				>
+			</button>{/snippet}</Hint
+	>
+	{#if summary}<p id={summaryId} class="sr-only" data-testid="kanban-card-summary">
 			{summary}
 		</p>{/if}
 	<Hint text={owners} focusable={false}
-		>{#snippet child({ props })}<div {...props} class="h-5 truncate text-xs text-muted-foreground">
+		>{#snippet child({ props })}<div
+				{...props}
+				class="h-4 min-w-0 truncate text-xs leading-4 text-muted-foreground"
+			>
 				{owners}
 			</div>{/snippet}</Hint
 	>
-	<div class="h-5 truncate text-xs text-muted-foreground">{dates}</div>
+	<Hint text={dates} focusable={false}
+		>{#snippet child({ props })}<div
+				{...props}
+				class="h-4 min-w-0 truncate text-xs leading-4 text-muted-foreground"
+			>
+				{dates}
+			</div>{/snippet}</Hint
+	>
 	<span id={descId} class="sr-only">{m.kanban_card_description({ owners, dates, readiness })}</span>
 </div>
 
@@ -148,7 +156,17 @@
 		line-height: 1.25rem;
 	}
 	.card {
+		--control-row-height: 1.5rem;
+		box-sizing: border-box;
+		/* Reserve all four slots, three gaps, padding and borders on every card. */
+		height: calc(6.25rem + var(--control-row-height) + 2px);
+		grid-template-rows: var(--control-row-height) 2.5rem 1rem 1rem;
 		transition-property: border-color;
+	}
+	@media (pointer: coarse) {
+		.card {
+			--control-row-height: 2.75rem;
+		}
 	}
 	.status-icon {
 		transition-property: color;

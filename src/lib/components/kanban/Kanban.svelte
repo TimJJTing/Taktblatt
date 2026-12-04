@@ -127,17 +127,33 @@
 			animations.clear();
 		};
 	});
+	function revealCard(control: HTMLElement) {
+		const box = control.closest<HTMLElement>('[data-diagram-task]');
+		if (!box) return;
+		const bounds = box.getBoundingClientRect();
+		const verticalStyle = getComputedStyle(vertical);
+		const stripStyle = getComputedStyle(strip);
+		const padding = (value: string) => Number.parseFloat(value) || 0;
+		const height =
+			vertical.clientHeight -
+			padding(verticalStyle.scrollPaddingTop) -
+			padding(verticalStyle.scrollPaddingBottom);
+		const width =
+			strip.clientWidth -
+			padding(stripStyle.scrollPaddingLeft) -
+			padding(stripStyle.scrollPaddingRight);
+		const fits = bounds.height <= height && bounds.width <= width;
+		revealTarget(fits ? box : control, root, onReveal);
+	}
 	function reveal(id: string) {
 		const action = taskFocusTarget(root, id);
-		const box = action?.closest<HTMLElement>('[data-diagram-task]');
-		if (box) revealTarget(box, root, onReveal);
+		if (action) revealCard(action);
 	}
 
 	function revealFocused(event: FocusEvent) {
 		const target = event.target;
 		if (!(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
-		const id = target.closest<HTMLElement>('[data-diagram-task]')?.dataset.diagramTask;
-		if (id) reveal(id);
+		revealCard(target);
 	}
 	function navigate(event: KeyboardEvent, id: string) {
 		const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
@@ -288,12 +304,13 @@
 		const nextIds = current.flat();
 		if (nextIds.includes(id) && current.some((c, i) => c.includes(id) && !old[i]?.includes(id))) {
 			tick().then(() => {
-				root
-					.querySelector<HTMLElement>(
-						`[data-diagram-task="${CSS.escape(id)}"] ${station ? '[data-route-touch]' : '[data-diagram-label]'}`
-					)
-					?.focus({ preventScroll: true });
-				reveal(id);
+				const control = root.querySelector<HTMLElement>(
+					`[data-diagram-task="${CSS.escape(id)}"] ${station ? '[data-route-touch]' : '[data-diagram-label]'}`
+				);
+				if (!control) return;
+				control.focus({ preventScroll: true });
+				// Reveal the restored control, which can be the station of a card taller than the region.
+				revealCard(control);
 			});
 		}
 	});

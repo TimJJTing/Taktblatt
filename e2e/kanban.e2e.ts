@@ -122,7 +122,8 @@ test('retains done-300 with an unbroken title, sticky headings and keyboard endp
 				const contentWidth =
 					done.clientWidth - parseFloat(cellStyle.paddingLeft) - parseFloat(cellStyle.paddingRight);
 				return (
-					Math.abs(long.getBoundingClientRect().width - contentWidth) <= 1 &&
+					long.getBoundingClientRect().width <= contentWidth + 1 &&
+					Math.abs(long.getBoundingClientRect().height - 126) <= 1 &&
 					title.getBoundingClientRect().height <= 2 * parseFloat(style.lineHeight) + 1 &&
 					long.scrollWidth <= long.clientWidth + 1 &&
 					done.scrollWidth <= done.clientWidth + 1
@@ -166,6 +167,101 @@ test('retains done-300 with an unbroken title, sticky headings and keyboard endp
 	await expect(action(page, 'D300')).toBeFocused();
 	await expect(action(page, 'D300')).toBeInViewport();
 });
+
+for (const coarse of [false, true]) {
+	test.describe(`${coarse ? 'Coarse' : 'Fine'} pointer card slots`, () => {
+		test.use({ hasTouch: coarse });
+		for (const rootSize of [16, 32]) {
+			test(`contain titles and metadata at ${(rootSize / 16) * 100}% text size`, async ({
+				page
+			}) => {
+				await page.setViewportSize({ width: 390, height: 844 });
+				const full = {
+					owners: ['Alexandria Montgomery', 'Benjamin Fitzgerald'],
+					start: '2027-01-03',
+					end: '2027-02-14'
+				};
+				const tasks = [
+					kanbanTask('short', { title: 'Short', ...full }),
+					kanbanTask('long', {
+						title: 'A title with enough words to occupy more than two lines in a narrow column'
+					}),
+					kanbanTask('unbroken', { title: 'W'.repeat(512), ...full }),
+					kanbanTask('empty', { title: '' }),
+					kanbanTask('cjk', { title: '這是一個很長的工作項目標題需要在窄欄位中換行並保持完整' })
+				];
+				await load(page, makePlan(tasks));
+				await page.addStyleTag({ content: `html { font-size: ${rootSize}px !important; }` });
+				await page.emulateMedia({ reducedMotion: 'reduce' });
+				// Use the default Timeline height. At 200% text size the minimum Timeline height leaves no
+				// visible body; a separate Timeline fix handles that case.
+				await expect(board(page).getByTestId('kanban-card')).toHaveCount(tasks.length);
+				await expect
+					.poll(() => card(page, 'short').evaluate((node) => node.getBoundingClientRect().height))
+					.toBeCloseTo((coarse ? 9 : 7.75) * rootSize + 2, 0);
+				for (const task of tasks) {
+					const metrics = await card(page, task.id).evaluate((node, titleText) => {
+						const bounds = node.getBoundingClientRect();
+						const cell = node.closest<HTMLElement>('[data-testid="kanban-cell"]')!;
+						const column = cell.getBoundingClientRect();
+						const title = [...node.querySelectorAll<HTMLElement>('[data-diagram-label] *')].find(
+							(item) => item.textContent === titleText
+						);
+						return {
+							height: bounds.height,
+							columnWidth: column.width,
+							contained:
+								bounds.left >= column.left - 1 &&
+								bounds.right <= column.right + 1 &&
+								node.scrollWidth <= node.clientWidth + 1 &&
+								cell.scrollWidth <= cell.clientWidth + 1,
+							titleFits:
+								!titleText ||
+								(!!title &&
+									title.getBoundingClientRect().height <=
+										2 * parseFloat(getComputedStyle(title).lineHeight) + 1)
+						};
+					}, task.title);
+					expect(metrics.height).toBeCloseTo((coarse ? 9 : 7.75) * rootSize + 2, 0);
+					expect(metrics.columnWidth).toBeCloseTo(7.5 * rootSize, 0);
+					expect(metrics.contained).toBe(true);
+					expect(metrics.titleFits).toBe(true);
+					if (task.title)
+						await expect(action(page, task.id)).toHaveAccessibleName(new RegExp(task.title));
+				}
+				await expect(action(page, 'empty')).toHaveAccessibleName(/Untitled/);
+				await expect(action(page, 'short')).toHaveAccessibleDescription(
+					/Alexandria Montgomery.*Benjamin Fitzgerald.*Jan 3.*Feb 14/
+				);
+				await expect(action(page, 'empty')).toHaveAccessibleDescription(/No owners.*No dates/);
+				await keyboardFocus(page, action(page, 'cjk'));
+				await expect(action(page, 'cjk')).toBeInViewport();
+				await expect
+					.poll(() => vertical(page).evaluate((node) => node.scrollTop))
+					.toBeGreaterThan(0);
+				// The focused control clears the sticky column headings and the sticky stage column.
+				await expect
+					.poll(() =>
+						board(page).evaluate((root) => {
+							const control = root
+								.querySelector('[data-diagram-label="cjk"]')!
+								.getBoundingClientRect();
+							const heading = root
+								.querySelector('[data-testid="kanban-heading"]')!
+								.getBoundingClientRect();
+							const stage = root
+								.querySelector('[data-testid="kanban-stage-heading"]')
+								?.getBoundingClientRect();
+							return (
+								control.top >= heading.bottom - 1 && (!stage || control.left >= stage.right - 1)
+							);
+						})
+					)
+					.toBe(true);
+			});
+		}
+	});
+}
 
 test('keeps a horizontal board strip inside a narrow page', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -1324,7 +1420,8 @@ test('reveals an offscreen station target when keyboard focus reaches it', async
 	await load(page, done300());
 	await keyboardFocus(page, action(page, 'D150'));
 	await vertical(page).evaluate((element) => (element.scrollTop = 0));
-	await page.keyboard.press('Tab');
+	// The station comes before the main action in Tab order.
+	await page.keyboard.press('Shift+Tab');
 	await expect(station(page, 'D150')).toBeFocused();
 	await expect
 		.poll(() => vertical(page).evaluate((element) => element.scrollTop))

@@ -241,51 +241,74 @@ describe('Kanban swimlanes', () => {
 		expect(getComputedStyle(donePath!).fill).toBe('none');
 	});
 
-	it('sizes cards to short and two-line titles without a fixed height', async () => {
+	it('reserves equal card slots for titles and metadata', async () => {
+		const full = {
+			owners: ['Alexandria Montgomery', 'Benjamin Fitzgerald'],
+			start: '2027-01-03',
+			end: '2027-02-14'
+		};
 		const plan = makePlan([
-			kanbanTask('short', { title: 'Short' }),
+			kanbanTask('short', { title: 'Short', ...full }),
 			kanbanTask('long', {
 				title: 'A long title with enough words to wrap across two lines in this status track'
-			})
+			}),
+			kanbanTask('unbroken', { title: 'W'.repeat(512), ...full }),
+			kanbanTask('empty', { title: '' })
 		]);
-		const { board, action } = await mount(plan);
-		const short = board.querySelector<HTMLElement>(
-			'[data-testid="kanban-card"][data-diagram-task="short"]'
-		);
-		const long = board.querySelector<HTMLElement>(
-			'[data-testid="kanban-card"][data-diagram-task="long"]'
-		);
-		expect(short && long).toBeTruthy();
-		const label = [...action('long').querySelectorAll<HTMLElement>('*')].find(
-			(node) => node.textContent === plan.tasks[1].title
-		)!;
-		const lineHeight = parseFloat(getComputedStyle(label).lineHeight);
-		expect(label.getBoundingClientRect().height).toBeGreaterThan(lineHeight * 1.5);
-		expect(label.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 2 + 1);
-		expect(long!.getBoundingClientRect().height).toBeGreaterThan(
-			short!.getBoundingClientRect().height
-		);
-		for (const card of [short!, long!]) {
-			const cell = card
+		const { card, action } = await mount(plan);
+		for (const task of plan.tasks) {
+			const bounds = card(task.id).getBoundingClientRect();
+			const cell = card(task.id)
 				.closest<HTMLElement>('[data-testid="kanban-cell"]')!
 				.getBoundingClientRect();
-			const bounds = card.getBoundingClientRect();
+			expect(bounds.height).toBeCloseTo(126, 0);
 			expect(bounds.left).toBeGreaterThanOrEqual(cell.left - 1);
 			expect(bounds.right).toBeLessThanOrEqual(cell.right + 1);
+			if (task.title) {
+				const title = [...action(task.id).querySelectorAll<HTMLElement>('*')].find(
+					(node) => node.textContent === task.title
+				)!;
+				expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(
+					parseFloat(getComputedStyle(title).lineHeight) * 2 + 1
+				);
+				if (task.id === 'long') {
+					expect(title.getBoundingClientRect().height).toBeGreaterThan(
+						parseFloat(getComputedStyle(title).lineHeight) * 1.5
+					);
+				}
+				await expect.element(action(task.id)).toHaveAccessibleName(new RegExp(task.title));
+			}
 		}
+		await expect
+			.element(action('short'))
+			.toHaveAccessibleDescription(/Alexandria Montgomery.*Benjamin Fitzgerald.*Jan 3.*Feb 14/);
 	});
 
-	it('shows the family summary and all ordered items, including canceled', async () => {
-		const { board, workspace, viewer, action } = await mount(canceledSubtasks());
+	it('keeps the family summary accessible and shows all ordered items, including canceled', async () => {
+		const plan = canceledSubtasks();
+		Object.assign(plan.tasks[1], {
+			owners: ['Alexandria Montgomery', 'Benjamin Fitzgerald'],
+			start: '2027-01-03',
+			end: '2027-02-14'
+		});
+		const { board, workspace, viewer, action } = await mount(plan);
 		const card = board.querySelector<HTMLElement>(
 			'[data-testid="kanban-card"][data-diagram-task="P"]'
 		);
 		expect(card).not.toBeNull();
 		const summary = familySummaryText(familySummary(workspace.index, 'P'), getLocale());
-		expect(card!.querySelector('[data-testid="kanban-card-summary"]')?.textContent?.trim()).toBe(
-			summary
-		);
+		expect(
+			[...card!.querySelectorAll<HTMLElement>('*')].some(
+				(node) =>
+					node.textContent?.trim() === summary &&
+					node.getBoundingClientRect().width > 1 &&
+					node.getBoundingClientRect().height > 1
+			)
+		).toBe(false);
 		await expect.element(action('P')).toHaveAccessibleDescription(new RegExp(summary));
+		await expect
+			.element(action('P'))
+			.toHaveAccessibleDescription(/Alexandria Montgomery.*Benjamin Fitzgerald.*Jan 3.*Feb 14/);
 		const row = board.querySelector<HTMLElement>('[data-testid="kanban-family"][data-parent="P"]');
 		expect(row).not.toBeNull();
 		expect(row!.textContent).toContain('Subtasks: 3');
@@ -324,9 +347,14 @@ describe('Kanban swimlanes', () => {
 				.element(items[i].querySelector<HTMLButtonElement>('[data-diagram-label]')!)
 				.toHaveAccessibleName(new RegExp(`P.*${state}`));
 		}
-		expect(card!.querySelector('[data-testid="kanban-card-summary"]')?.textContent?.trim()).toBe(
-			summary
-		);
+		expect(
+			[...card!.querySelectorAll<HTMLElement>('*')].some(
+				(node) =>
+					node.textContent?.trim() === summary &&
+					node.getBoundingClientRect().width > 1 &&
+					node.getBoundingClientRect().height > 1
+			)
+		).toBe(false);
 		for (const key of ['Enter', ' ']) {
 			await userEvent.keyboard(key === 'Enter' ? '{Enter}' : key);
 			expect(document.activeElement).toBe(toggle);
@@ -496,16 +524,16 @@ describe('swimlane signs and order', () => {
 			`[data-testid="kanban-family"][data-parent="${id('Soil preparation')}"] [data-testid="kanban-family-toggle"]`
 		)!;
 		const order = [
-			action(id('Order seeds')),
 			station(id('Order seeds')),
-			action(id('Soil preparation')),
+			action(id('Order seeds')),
 			station(id('Soil preparation')),
-			action(id('Site survey')),
+			action(id('Soil preparation')),
 			station(id('Site survey')),
+			action(id('Site survey')),
 			toggle,
 			action(id('Soil test')),
 			action(id('Add compost')),
-			action(id('Sowing'))
+			station(id('Sowing'))
 		];
 		order[0].focus();
 		for (const next of order.slice(1)) {
@@ -516,10 +544,10 @@ describe('swimlane signs and order', () => {
 			`[data-testid="kanban-family"][data-parent="${id('Neighbourhood stall')}"] [data-testid="kanban-family-toggle"]`
 		)!;
 		const stallOrder = [
-			action(id('First harvest')),
 			station(id('First harvest')),
-			action(id('Neighbourhood stall')),
+			action(id('First harvest')),
 			station(id('Neighbourhood stall')),
+			action(id('Neighbourhood stall')),
 			stallToggle,
 			action(id('Book a table')),
 			action(id('Make signs'))
