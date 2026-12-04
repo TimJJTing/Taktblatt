@@ -2216,6 +2216,30 @@ test('retains station focus across an undone column move and falls back after re
 	await expect(page.getByTestId('diagram-view-kanban')).toBeFocused();
 });
 
+test('keeps the focused station clear of sticky headings after an animated undo', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await load(page, makePlan([kanbanTask('A'), kanbanTask('B')]));
+	await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
+	await action(page, 'A').click();
+	const dialog = page.getByTestId('task-dialog');
+	await setTaskStatus(page, dialog, 'done');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await waitForAnimations(board(page));
+	await keyboardFocus(page, station(page, 'A'));
+	await expectKanbanFocusContained(station(page, 'A'));
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(column(page, 'todo').locator('[data-diagram-task="A"]')).toHaveCount(1);
+	await waitForFrames(page, 2);
+	await waitForAnimations(board(page));
+	await waitForFrames(page, 2);
+	await expect(station(page, 'A')).toBeFocused();
+	await expectKanbanFocusContained(station(page, 'A'));
+});
+
 test('returns focus to the view choice when a removed card has no survivors in its column', async ({
 	page
 }) => {
@@ -2398,14 +2422,61 @@ test.describe('coarse pointer band control', () => {
 	});
 });
 
-test('keeps a visible band boundary in dark and forced colors', async ({ page }) => {
-	await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+test('keeps a visible band boundary in light, dark and forced colors', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
 	await load(page, isolatedParent());
 	const toggle = card(page, 'P').getByRole('button', { name: 'Show subtasks of P (2)' });
 	const id = await toggle.getAttribute('aria-controls');
 	await toggle.click();
 	const band = page.locator(`[id="${id}"]`);
 	await expect(band.getByRole('group', { name: 'Subtasks of P' })).toBeVisible();
+	for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+		const boundaries = await band.evaluate((element) => {
+			const style = getComputedStyle(element);
+			const board = element.closest('[data-testid="kanban"]')!;
+			const context = document.createElement('canvas').getContext('2d')!;
+			const luminance = (color: string) => {
+				context.clearRect(0, 0, 1, 1);
+				context.fillStyle = color;
+				context.fillRect(0, 0, 1, 1);
+				const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+				const linear = (value: number) => {
+					const channel = value / 255;
+					return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+				};
+				return {
+					value: 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue),
+					alpha
+				};
+			};
+			const fill = luminance(style.backgroundColor);
+			const ground = luminance(getComputedStyle(board).backgroundColor);
+			const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+			return (['Top', 'Bottom'] as const).map((edge) => {
+				const border = luminance(style[`border${edge}Color`]);
+				return {
+					edge,
+					width: parseFloat(style[`border${edge}Width`]),
+					style: style[`border${edge}Style`],
+					opaque: border.alpha === 255 && fill.alpha === 255 && ground.alpha === 255,
+					fillContrast: contrast(border.value, fill.value),
+					groundContrast: contrast(border.value, ground.value)
+				};
+			});
+		});
+		for (const boundary of boundaries) {
+			const description = `${colorScheme} ${boundary.edge.toLowerCase()} border`;
+			expect(boundary.width, description).toBeGreaterThan(0);
+			expect(boundary.style, description).not.toBe('none');
+			expect(boundary.opaque, description).toBe(true);
+			expect(boundary.fillContrast, `${description} against band fill`).toBeGreaterThanOrEqual(3);
+			expect(
+				boundary.groundContrast,
+				`${description} against board background`
+			).toBeGreaterThanOrEqual(3);
+		}
+	}
 	const colors = await band.evaluate((element) => {
 		const probe = document.createElement('div');
 		probe.style.backgroundColor = 'var(--muted)';
@@ -2465,6 +2536,12 @@ test('paper cards use fixed inline slots and retain accessible family and child 
 	await expect(parent).toHaveAccessibleDescription(/1 ready.*1 canceled/i);
 	await expect(parent).toHaveAccessibleDescription(/s1.*Todo/i);
 	expect(await visibleKanbanSummaries(fragments)).toBe(0);
+	const description = parent.locator('.accessible-description');
+	await description.evaluate((node) => {
+		node.style.cssText = 'position: static; width: auto; height: auto; clip-path: none';
+	});
+	expect(await visibleKanbanSummaries(fragments)).toBe(1);
+	await description.evaluate((node) => node.removeAttribute('style'));
 	await detail.click();
 	await expect(fragments.getByTestId('sheet-kanban-band-caption')).toHaveText(
 		'Subtasks of Parent with a full description'
@@ -2473,7 +2550,7 @@ test('paper cards use fixed inline slots and retain accessible family and child 
 	const child = fragments.locator('[data-testid="sheet-kanban-card"][data-task-id="C"]');
 	await expect(child).toHaveAccessibleName('Canceled child');
 	await expect(child).toHaveAccessibleDescription(/Parent with a full description/);
-	await expect(child).toHaveAccessibleDescription(/canceled/i);
+	await expect(child).toHaveAccessibleDescription(/Canceled, in the Done column/);
 	await expect(child.getByTestId('sheet-kanban-card-title')).toHaveCSS(
 		'text-decoration-line',
 		/line-through/

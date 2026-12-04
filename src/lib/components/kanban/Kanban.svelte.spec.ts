@@ -174,7 +174,8 @@ describe('Kanban swimlanes', () => {
 		const { board, action } = await mount(plan);
 		await openBand(board, 'P');
 		const blocked = 'Open task details for C2. Subtask of P. S1 and Design. Todo and Blocked';
-		const canceled = 'Open task details for X. Subtask of P. S1 and Design. Canceled';
+		const canceled =
+			'Open task details for X. Subtask of P. S1 and Design. Canceled, in the Done column';
 		await expect.element(action('C2')).toHaveAccessibleName(blocked);
 		await expect.element(action('X')).toHaveAccessibleName(canceled);
 		await keyboardFocus(action('C2'));

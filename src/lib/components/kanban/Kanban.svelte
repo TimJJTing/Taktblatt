@@ -509,10 +509,7 @@
 					cache.animations.delete(key);
 					measure();
 					const active = document.activeElement;
-					if (active instanceof HTMLElement && root?.contains(active)) {
-						const id = active.closest<HTMLElement>('[data-diagram-task]')?.dataset.diagramTask;
-						if (id) reveal(id);
-					}
+					if (active instanceof HTMLElement && root?.contains(active)) revealCard(active);
 				};
 				animation.onfinish = finish;
 				animation.oncancel = () => {

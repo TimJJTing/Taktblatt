@@ -322,6 +322,7 @@
 	"plans_backup_short": "Sichern",
 	"menu_this_plan": "Dieser Plan",
 	"kanban_blocked": "Blockiert",
+	"kanban_canceled_column": "{status}, Spalte {column}",
 	"kanban_card_action": "Aufgabendetails für {task} öffnen. {context}",
 	"kanban_card_description": "{owners}. {dates}. {readiness}",
 	"kanban_empty_canceled": "Alle Aufgaben sind abgebrochen. Sie stehen im Arbeitsplan.",

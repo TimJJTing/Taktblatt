@@ -44,7 +44,7 @@
 
 <div
 	{id}
-	class="band relative min-w-0 overflow-hidden bg-muted"
+	class="band relative min-w-0 overflow-hidden border-paper-muted bg-muted"
 	data-testid="kanban-band"
 	data-kanban-band
 	data-parent={band.parentId}
@@ -83,7 +83,8 @@
 		display: none;
 	}
 	.band:not(:empty) {
-		border-block: 1px solid var(--border);
+		border-block-width: 1px;
+		border-block-style: solid;
 		/* Keep the borders from adding space at the zero-height animation frame. */
 		margin-block-end: -2px;
 	}

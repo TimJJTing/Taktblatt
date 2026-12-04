@@ -305,7 +305,19 @@ export const visibleKanbanSummaries = (scope: Locator) =>
 					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 						if (!/\d+ (ready|blocked|done|canceled|in progress)/i.test(node.textContent ?? ''))
 							continue;
-						if (!description.some((element) => element?.contains(node))) return true;
+						const hidden = description.some((element) => {
+							if (!element?.contains(node)) return false;
+							const bounds = element.getBoundingClientRect();
+							const style = getComputedStyle(element);
+							return (
+								(bounds.width <= 1 && bounds.height <= 1) ||
+								style.display === 'none' ||
+								style.visibility === 'hidden' ||
+								style.clipPath === 'inset(50%)' ||
+								style.clip === 'rect(0px, 0px, 0px, 0px)'
+							);
+						});
+						if (!hidden) return true;
 					}
 					return false;
 				}).length

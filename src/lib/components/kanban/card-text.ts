@@ -18,7 +18,12 @@ export function cardReadinessText(readiness: Readiness): string {
 }
 
 export function kanbanStateText(column: BoardColumn | null): string {
-	return column === null ? m.task_status_canceled() : kanbanColumnLabel(column);
+	return column === null
+		? m.kanban_canceled_column({
+				status: m.task_status_canceled(),
+				column: kanbanColumnLabel('done')
+			})
+		: kanbanColumnLabel(column);
 }
 
 export function kanbanTaskContext(
