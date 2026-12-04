@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { fade } from 'svelte/transition';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { overlayScrollbar } from '#lib/components/app/overlay-scrollbar.ts';
 	import { workspaceLayout } from '#lib/components/app/app-layout.svelte.ts';
 	import { diagramRouteTargets } from '#lib/components/diagram/diagram-layer.ts';
 	import { revealTarget, taskFocusTarget } from '#lib/components/diagram/diagram-focus.ts';
 	import StatusKey from '#lib/components/diagram/StatusKey.svelte';
-	import { svgPolyline } from '#lib/components/diagram/svg-polyline.ts';
 	import type { DiagramViewProps } from '#lib/components/diagram/view-contract.ts';
 	import { effectiveDependencyGraph, routeFocusModel } from '#lib/domain/route.ts';
 	import { GEOMETRY_MOTION_MS, motionDuration } from '#lib/motion.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { KANBAN_COLUMNS, kanbanSwimlanes } from '#lib/scene/kanban-board.ts';
 	import {
+		kanbanCurveBounds,
+		kanbanCurveIntersectsRect,
 		kanbanNodeEdges,
 		kanbanScene,
 		type KanbanCardGeometry,
@@ -75,73 +75,292 @@
 	);
 	const graph = $derived(effectiveDependencyGraph(ws.index));
 	const route = $derived(routeFocusModel(graph, ws.index, rows, edges, editing.routeId));
+	const dimmed = $derived(
+		new Set(
+			ws.plan.tasks
+				.filter((task) => route.active && !route.onRouteRowIds.has(task.id))
+				.map((task) => task.id)
+		)
+	);
 	let root = $state<HTMLElement>(undefined!);
 	let vertical: HTMLDivElement;
 	let strip: HTMLDivElement;
+	let content: HTMLDivElement;
+	let bands = $state.raw<{ id: string; box: KanbanRect }[]>([]);
+	type Surface = { id: string; kind: 'band' | 'card'; box: KanbanRect; ground: string };
+	let surfaces = $state.raw<Surface[]>([]);
 	let geometry = $state.raw(new Map<string, KanbanCardGeometry>());
 	let viewport = $state.raw<KanbanRect>({ x: 0, y: 0, w: 0, h: 0 });
-	const scene = $derived(kanbanScene({ edges, route, cards: geometry, viewport }));
+	let connectorEdges = $state.raw<typeof edges>([]);
+	const scene = $derived(kanbanScene({ edges: connectorEdges, route, cards: geometry, viewport }));
+	const familyPaths = $derived(
+		scene.familyPaths.map((path) => ({
+			...path,
+			crossings: surfaces.filter((surface) => kanbanCurveIntersectsRect(path, surface.box, 3.5))
+		}))
+	);
+	const dependencyPaths = $derived(
+		scene.paths.map((path) => ({
+			...path,
+			crossings: surfaces.filter((surface) => kanbanCurveIntersectsRect(path, surface.box, 4))
+		}))
+	);
+	const crossedSurfaces = $derived([
+		...new Map(
+			[...familyPaths, ...dependencyPaths].flatMap((path) =>
+				path.crossings.map((surface) => [surface.id, surface] as const)
+			)
+		).values()
+	]);
+	const surfaceClipId = (id: string) => `${clipId}-surface-${encodeURIComponent(id)}`;
+	type CardNode = { node: HTMLElement; dot: HTMLElement; parentId?: string };
+	let cardNodes = new SvelteMap<string, CardNode>();
+	let bandNodes = new Map<string, HTMLElement>();
+	let cachedGeometry = new SvelteMap<string, KanbanCardGeometry>();
+	let cachedBands = new SvelteMap<string, KanbanRect>();
+	let connectorIds = new Set<string>();
+	let surfaceIds: string[] = [];
+	let bandIds: string[] = [];
+	let motionReach = { x: 0, y: 0 };
+	const overlap = (a: KanbanRect, b: KanbanRect) =>
+		a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y;
+	const swept = (box: KanbanRect): KanbanRect => ({
+		x: box.x - motionReach.x,
+		y: box.y - motionReach.y,
+		w: box.w + motionReach.x * 2,
+		h: box.h + motionReach.y * 2
+	});
 	let frame = 0;
 	let motionFrame = 0;
 	const animations = new SvelteMap<string, Animation>();
 	function sampleMotion() {
-		measure();
+		measureConnectors();
 		if (animations.size) motionFrame = requestAnimationFrame(sampleMotion);
 	}
 	let scrollTop = $state(0);
+	/** Scrolling moves the clip window through the cached content geometry. */
+	function updateViewport() {
+		if (!content?.isConnected || !vertical || !strip) return;
+		scrollTop = vertical.scrollTop;
+		const base = content.getBoundingClientRect();
+		const v = vertical.getBoundingClientRect();
+		const h = strip.getBoundingClientRect();
+		const heading = content.querySelector<HTMLElement>('[data-testid="kanban-heading"]');
+		const left =
+			Math.max(v.left, h.left) + parseFloat(getComputedStyle(strip).scrollPaddingInlineStart);
+		const top = Math.max(v.top, h.top) + (heading?.offsetHeight ?? 0);
+		viewport = {
+			x: left - base.left,
+			y: top - base.top,
+			w: Math.max(0, Math.min(v.right, h.right) - left),
+			h: Math.max(0, Math.min(v.bottom, h.bottom) - top)
+		};
+	}
+	function scrollViewport() {
+		updateViewport();
+		selectConnectors();
+		geometry = new Map([...connectorIds].map((id) => [id, cachedGeometry.get(id)!]));
+		const nextBands = bandIds.flatMap((id) => {
+			const box = cachedBands.get(id);
+			return box ? [{ id, box }] : [];
+		});
+		bands = nextBands;
+		surfaces = connectorSurfaces(nextBands);
+	}
+	function contentRect(box: DOMRect, base: DOMRect): KanbanRect {
+		return {
+			x: box.left - base.left,
+			y: box.top - base.top,
+			w: box.width,
+			h: box.height
+		};
+	}
+	function readCard(card: CardNode, base: DOMRect): KanbanCardGeometry {
+		const dot = card.dot.getBoundingClientRect();
+		return {
+			box: contentRect(card.node.getBoundingClientRect(), base),
+			station: { x: dot.left + dot.width / 2 - base.left, y: dot.top + dot.height / 2 - base.top },
+			stationRadius: dot.width / 2,
+			parentId: card.parentId
+		};
+	}
+	/** Select swept candidates on layout, route or clip changes, outside the motion sampler. */
+	function selectConnectors() {
+		const nextIds = new SvelteSet<string>();
+		const eligible = (id: string) => {
+			const card = cachedGeometry.get(id);
+			return card && overlap(swept(card.box), viewport);
+		};
+		connectorEdges = edges.filter((edge) => {
+			if (
+				!route.active ||
+				!route.litLineKeys.has(edge.key) ||
+				!eligible(edge.from) ||
+				!eligible(edge.to)
+			)
+				return false;
+			nextIds.add(edge.from);
+			nextIds.add(edge.to);
+			return true;
+		});
+		for (const [id, card] of cachedGeometry) {
+			if (card.parentId && eligible(id) && eligible(card.parentId)) {
+				nextIds.add(id);
+				nextIds.add(card.parentId);
+			}
+		}
+		connectorIds = nextIds;
+		const preview = kanbanScene({
+			edges: connectorEdges,
+			route,
+			cards: new Map([...nextIds].map((id) => [id, cachedGeometry.get(id)!])),
+			viewport: swept(viewport)
+		});
+		const bounds = [...preview.paths, ...preview.familyPaths].map((path) =>
+			swept(kanbanCurveBounds(path, 2))
+		);
+		surfaceIds = bounds.length
+			? [...cachedGeometry]
+					.filter(([, card]) => bounds.some((bound) => overlap(swept(card.box), bound)))
+					.map(([id]) => id)
+			: [];
+		bandIds = bounds.length ? [...bandNodes.keys()] : [];
+	}
+	/** Sample only connector endpoints and possible crossing surfaces during motion. */
+	function measureConnectors() {
+		if (!content?.isConnected) return;
+		updateViewport();
+		const next = new SvelteMap<string, KanbanCardGeometry>();
+		if (!connectorIds.size) {
+			if (geometry.size) geometry = next;
+			if (surfaces.length) surfaces = [];
+			if (bands.length) bands = [];
+			return;
+		}
+		const base = content.getBoundingClientRect();
+		for (const id of connectorIds) {
+			const card = cardNodes.get(id);
+			if (card?.node.isConnected) {
+				const measured = readCard(card, base);
+				next.set(id, measured);
+				cachedGeometry.set(id, measured);
+			}
+		}
+		const nextBands = bandIds.flatMap((id) => {
+			const node = bandNodes.get(id);
+			if (!node?.isConnected || !node.firstElementChild) return [];
+			const box = contentRect(node.getBoundingClientRect(), base);
+			cachedBands.set(id, box);
+			return [{ id, box }];
+		});
+		for (const id of surfaceIds) {
+			const card = cardNodes.get(id);
+			const cached = cachedGeometry.get(id);
+			if (!card?.node.isConnected || !cached || next.has(id)) continue;
+			cachedGeometry.set(id, {
+				...cached,
+				box: contentRect(card.node.getBoundingClientRect(), base)
+			});
+		}
+		bands = nextBands;
+		surfaces = connectorSurfaces(nextBands);
+		geometry = next;
+	}
+	function connectorSurfaces(nextBands: { id: string; box: KanbanRect }[]): Surface[] {
+		const nextSurfaces: Surface[] = nextBands.map(({ id, box }) => ({
+			id: `band:${id}`,
+			kind: 'band',
+			box,
+			ground: 'var(--muted)'
+		}));
+		for (const id of surfaceIds) {
+			const card = cardNodes.get(id);
+			const measured = cachedGeometry.get(id);
+			if (!card?.node.isConnected || !measured) continue;
+			const band = nextBands.find(({ id }) => id === card.parentId);
+			const box = { ...measured.box };
+			if (band) {
+				const right = Math.min(box.x + box.w, band.box.x + band.box.w);
+				const bottom = Math.min(box.y + box.h, band.box.y + band.box.h);
+				box.x = Math.max(box.x, band.box.x);
+				box.y = Math.max(box.y, band.box.y);
+				box.w = Math.max(0, right - box.x);
+				box.h = Math.max(0, bottom - box.y);
+			}
+			if (box.w && box.h)
+				nextSurfaces.push({ id: `card:${id}`, kind: 'card', box, ground: 'var(--background)' });
+		}
+		return nextSurfaces;
+	}
+	function measureNow() {
+		if (!content?.isConnected) return;
+		updateViewport();
+		const base = content.getBoundingClientRect();
+		cardNodes = new SvelteMap();
+		cachedGeometry = new SvelteMap();
+		for (const node of content.querySelectorAll<HTMLElement>('[data-diagram-task]')) {
+			const dot = node.querySelector<HTMLElement>('[data-diagram-station]');
+			if (!dot) continue;
+			const card = { node, dot, parentId: node.dataset.diagramParent };
+			cardNodes.set(node.dataset.diagramTask!, card);
+			cachedGeometry.set(node.dataset.diagramTask!, readCard(card, base));
+		}
+		bandNodes = new Map(
+			[...content.querySelectorAll<HTMLElement>('[data-testid="kanban-band"]')]
+				.filter((node) => node.firstElementChild)
+				.map((node) => [node.dataset.parent!, node])
+		);
+		cachedBands = new SvelteMap(
+			[...bandNodes].map(([id, node]) => [id, contentRect(node.getBoundingClientRect(), base)])
+		);
+		selectConnectors();
+		measureConnectors();
+	}
 	function measure() {
-		if (vertical) scrollTop = vertical.scrollTop;
+		// The motion sampler already owns the necessary reads until all moves settle.
+		if (animations.size) return;
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(() => {
-			if (!root?.isConnected || !vertical || !strip) return;
-			const base = root.getBoundingClientRect();
-			const v = vertical.getBoundingClientRect(),
-				h = strip.getBoundingClientRect();
-			const heading = root
-				.querySelector<HTMLElement>('[data-testid="kanban-heading"]')
-				?.getBoundingClientRect();
-			const left =
-					Math.max(v.left, h.left) + parseFloat(getComputedStyle(strip).scrollPaddingInlineStart),
-				top = Math.max(v.top, h.top) + (heading?.height ?? 0);
-			viewport = {
-				x: left - base.left,
-				y: top - base.top,
-				w: Math.max(0, Math.min(v.right, h.right) - left),
-				h: Math.max(0, Math.min(v.bottom, h.bottom) - top)
-			};
-			const next = new SvelteMap<string, KanbanCardGeometry>();
-			const visibleIds = new Set(ids);
-			for (const node of root.querySelectorAll<HTMLElement>('[data-diagram-task]')) {
-				if (!visibleIds.has(node.dataset.diagramTask!)) continue;
-				const box = node.getBoundingClientRect(),
-					dot = node.querySelector<HTMLElement>('[data-diagram-station]')?.getBoundingClientRect();
-				if (dot)
-					next.set(node.dataset.diagramTask!, {
-						box: { x: box.left - base.left, y: box.top - base.top, w: box.width, h: box.height },
-						station: {
-							x: dot.left + dot.width / 2 - base.left,
-							y: dot.top + dot.height / 2 - base.top
-						}
-					});
+			if (animations.size) measureConnectors();
+			else {
+				motionReach = { x: 0, y: 0 };
+				measureNow();
 			}
-			geometry = next;
 		});
 	}
 	$effect(() => {
 		void ids;
-		void route;
+		void board;
 		tick().then(measure);
+	});
+	$effect(() => {
+		void route;
+		void edges;
+		tick().then(() => {
+			selectConnectors();
+			measureConnectors();
+		});
 	});
 	onMount(() => {
 		const observer = new ResizeObserver(measure);
 		observer.observe(root);
 		observer.observe(vertical);
 		observer.observe(strip);
+		observer.observe(content);
+		// A leaving band can remove its last card after its height animation ends.
+		const mutations = new MutationObserver((records) => {
+			if (
+				records.some(({ target }) => target instanceof HTMLElement && target.matches(bandSelector))
+			)
+				measure();
+		});
+		mutations.observe(content, { childList: true, subtree: true });
 		window.addEventListener('resize', measure);
 		measure();
 		return () => {
 			motionRevision++;
 			observer.disconnect();
+			mutations.disconnect();
 			window.removeEventListener('resize', measure);
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(motionFrame);
@@ -271,6 +490,7 @@
 			}
 			// Animate band height first. Flow then carries the displaced rows and lanes.
 			// Measure their remaining moves from these starting heights to avoid a second move.
+			let bandTravel = 0;
 			for (const node of root.querySelectorAll<HTMLElement>(bandSelector)) {
 				const key = `height:${motionKey(node)}`;
 				const from = heights.get(motionKey(node)) ?? 0;
@@ -280,6 +500,7 @@
 							parseFloat(getComputedStyle(node).borderTopWidth) +
 							parseFloat(getComputedStyle(node).borderBottomWidth)
 						: 0;
+				bandTravel += Math.abs(to - from);
 				if (from === to) {
 					node.style.removeProperty('height');
 					continue;
@@ -312,6 +533,10 @@
 					return [node, { x: old ? old.x - next.x : 0, y: old ? old.y - next.y : 0 }];
 				})
 			);
+			motionReach = {
+				x: Math.max(0, ...[...deltas.values()].map(({ x }) => Math.abs(x))),
+				y: bandTravel + Math.max(0, ...[...deltas.values()].map(({ y }) => Math.abs(y)))
+			};
 			for (const node of nodes) {
 				const key = motionKey(node);
 				if (!before.has(key)) continue;
@@ -323,7 +548,11 @@
 					y = delta.y - (ancestor?.y ?? 0);
 				if (!x && !y) continue;
 				const animation = node.animate(
-					[{ transform: `translate(${x}px, ${y}px)` }, { transform: 'translate(0, 0)' }],
+					// Positional offsets preserve the shared overlay and sticky stacking order.
+					[
+						{ left: `${x}px`, top: `${y}px` },
+						{ left: '0px', top: '0px' }
+					],
 					{ duration, easing: 'ease-out' }
 				);
 				animations.set(key, animation);
@@ -344,6 +573,7 @@
 				};
 			}
 			cancelAnimationFrame(motionFrame);
+			measureNow();
 			sampleMotion();
 		});
 	});
@@ -401,7 +631,7 @@
 	<div
 		bind:this={vertical}
 		use:overlayScrollbar={{ axis: 'y' }}
-		onscroll={measure}
+		onscroll={scrollViewport}
 		role="region"
 		aria-label={m.kanban_scroll()}
 		class="min-h-0 flex-1 scroll-pt-10 overflow-y-auto"
@@ -411,7 +641,7 @@
 		<div
 			bind:this={strip}
 			use:overlayScrollbar={{ axis: 'x', host: root }}
-			onscroll={measure}
+			onscroll={scrollViewport}
 			role="region"
 			aria-label={m.kanban_strip()}
 			class="relative z-[1] min-w-0 overflow-x-auto"
@@ -421,7 +651,11 @@
 			data-testid="kanban-strip"
 			data-diagram-scroller
 		>
-			<div class="min-w-[36rem]" style="--kanban-tracks: 6rem repeat(4, minmax(7.5rem, 1fr));">
+			<div
+				bind:this={content}
+				class="kanban-content relative min-w-[36rem]"
+				style="--kanban-tracks: 6rem repeat(4, minmax(7.5rem, 1fr));"
+			>
 				<div
 					class="relative z-30 grid border-b bg-background"
 					style:grid-template-columns="var(--kanban-tracks)"
@@ -441,13 +675,117 @@
 				{#each board.lanes as lane (lane.stageId)}
 					<KanbanSwimlane
 						{lane}
-						dimmed={scene.dimmedCardIds}
+						{dimmed}
 						target={targets.target}
 						onNavigate={navigate}
 						{openParentId}
 						onToggle={toggleBand}
 					/>
 				{/each}
+				<svg
+					class="connectors pointer-events-none absolute inset-0 z-10 size-full overflow-hidden"
+					aria-hidden="true"
+				>
+					<defs>
+						<clipPath id={clipId}>
+							<rect x={viewport.x} y={viewport.y} width={viewport.w} height={viewport.h} />
+						</clipPath>
+						{#each crossedSurfaces as surface (surface.id)}
+							<clipPath id={surfaceClipId(surface.id)} clipPathUnits="userSpaceOnUse">
+								<rect
+									x={surface.box.x}
+									y={surface.box.y}
+									width={surface.box.w}
+									height={surface.box.h}
+								/>
+							</clipPath>
+						{/each}
+						{#each bands as band (band.id)}
+							{@const parent = geometry.get(band.id)}
+							{@const top = parent ? parent.box.y + parent.box.h : band.box.y}
+							<clipPath id={`${clipId}-family-${encodeURIComponent(band.id)}`}>
+								<rect
+									x={band.box.x}
+									y={top}
+									width={band.box.w}
+									height={Math.max(0, band.box.y + band.box.h - top)}
+								/>
+							</clipPath>
+						{/each}
+					</defs>
+					<g clip-path={`url(#${clipId})`} fill="none">
+						{#each familyPaths as path (path.key)}
+							<g clip-path={`url(#${clipId}-family-${encodeURIComponent(path.parent)})`}>
+								<path
+									d={path.d}
+									class="casing"
+									data-casing
+									data-ground="background"
+									stroke="var(--background)"
+									stroke-width="3.5"
+								/>
+								{#each path.crossings as surface (surface.id)}
+									<path
+										d={path.d}
+										class="casing"
+										data-casing
+										data-ground={surface.kind}
+										data-surface={surface.id}
+										clip-path={`url(#${surfaceClipId(surface.id)})`}
+										stroke={surface.ground}
+										stroke-width="3.5"
+									/>
+								{/each}
+								<path
+									d={path.d}
+									class="connector-ink"
+									stroke="var(--foreground)"
+									stroke-width="1.5"
+									data-testid="kanban-family-line"
+									data-parent={path.parent}
+									data-child={path.child}
+								/>
+							</g>
+						{/each}
+						{#each dependencyPaths as path (path.key)}
+							<g>
+								<path
+									d={path.d}
+									class="casing"
+									data-casing
+									data-ground="background"
+									stroke="var(--background)"
+									stroke-width="4"
+								/>
+								{#each path.crossings as surface (surface.id)}
+									<path
+										d={path.d}
+										class="casing"
+										data-casing
+										data-ground={surface.kind}
+										data-surface={surface.id}
+										clip-path={`url(#${surfaceClipId(surface.id)})`}
+										stroke={surface.ground}
+										stroke-width="4"
+									/>
+								{/each}
+								<path
+									d={path.d}
+									class="connector-ink"
+									class:text-destructive={path.cycle}
+									stroke="currentColor"
+									stroke-width="2"
+									stroke-dasharray={path.cycle ? '1 4' : undefined}
+									stroke-linecap={path.cycle ? 'round' : undefined}
+									data-testid="kanban-dependency"
+									data-from={path.from}
+									data-to={path.to}
+									data-cycle={path.cycle ? 'true' : undefined}
+								/>
+							</g>
+						{/each}
+					</g>
+				</svg>
 			</div>
 		</div>
 		{#if board.emptyKind !== 'none'}<p class="p-3 text-sm" data-testid="kanban-empty">
@@ -455,38 +793,6 @@
 			</p>{/if}
 		<div class="space-y-1 border-t px-3 py-2 text-xs text-muted-foreground"><StatusKey /></div>
 	</div>
-	<svg class="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"
-		><defs
-			><clipPath id={clipId}
-				><rect x={viewport.x} y={viewport.y} width={viewport.w} height={viewport.h} /></clipPath
-			></defs
-		><g clip-path={`url(#${clipId})`}
-			>{#each scene.paths as path (path.key)}{@const d = svgPolyline(path.points)}<g
-					transition:fade={{ duration: motionDuration(150) }}
-				>
-					<path
-						{d}
-						class:cycle-casing={path.cycle}
-						fill="none"
-						stroke="var(--background)"
-						stroke-width="4"
-					/>
-					<path
-						{d}
-						class:text-destructive={path.cycle}
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-dasharray={path.cycle ? '1 4' : undefined}
-						stroke-linecap={path.cycle ? 'round' : undefined}
-						data-testid="kanban-dependency"
-						data-from={path.from}
-						data-to={path.to}
-						data-cycle={path.cycle ? 'true' : undefined}
-					/>
-				</g>{/each}</g
-		></svg
-	>
 </div>
 
 <style>
@@ -495,8 +801,19 @@
 		height: 100% !important;
 	}
 
+	.kanban-content :global([data-row]) {
+		position: relative;
+	}
+	/* A focused entering band must not trap its card below the overlay. */
+	.kanban-content :global(.band-content:has(:focus-visible)) {
+		opacity: 1 !important;
+	}
 	@media (forced-colors: active) {
-		.cycle-casing {
+		.connector-ink {
+			forced-color-adjust: none;
+			stroke: CanvasText;
+		}
+		.casing {
 			forced-color-adjust: none;
 			stroke: Canvas;
 		}

@@ -1203,6 +1203,634 @@ test('projects a parent route collapsed and a subtask route expanded', async ({ 
 	}
 });
 
+test('mixes a focused off-route card and keeps its focus outline at full strength', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 1440, height: 1000 });
+	await load(
+		page,
+		makePlan([
+			kanbanTask('A'),
+			kanbanTask('C', { parentId: 'A' }),
+			kanbanTask('B'),
+			kanbanTask('D', { dependsOn: ['B'] }),
+			kanbanTask('U')
+		])
+	);
+	await page.mouse.move(0, 0);
+	const toggle = card(page, 'A').getByTestId('kanban-subtasks-toggle');
+	await keyboardFocus(page, toggle);
+	const paint = (id: string) =>
+		card(page, id).evaluate((node) => {
+			const color = (selector: string) => getComputedStyle(node.querySelector(selector)!).color;
+			return {
+				border: getComputedStyle(node).borderLeftColor,
+				station: color('[data-diagram-station]'),
+				title: color('[data-testid="kanban-card-title"]'),
+				metadata: color('.secondary'),
+				ready: getComputedStyle(node.querySelector('.ready-dot')!).backgroundColor
+			};
+		});
+	const outline = () =>
+		toggle.evaluate((node) => {
+			const style = getComputedStyle(node);
+			return {
+				visible: node.matches(':focus-visible'),
+				color: style.outlineColor,
+				style: style.outlineStyle,
+				width: parseFloat(style.outlineWidth)
+			};
+		});
+	const fullPaint = await paint('A');
+	const fullOutline = await outline();
+	expect(fullOutline.visible).toBe(true);
+	expect(fullOutline.style).not.toBe('none');
+	expect(fullOutline.width).toBeGreaterThan(0);
+	await action(page, 'B').hover();
+	await expect.poll(() => routeEdges(page)).toEqual(['B->D']);
+	await expect(card(page, 'A')).toHaveAttribute('data-dimmed', 'true');
+	await expect(card(page, 'U')).toHaveAttribute('data-dimmed', 'true');
+	await expect(toggle).toBeFocused();
+	expect(await outline()).toEqual(fullOutline);
+	const mixedPaint = await paint('U');
+	for (const key of Object.keys(fullPaint) as (keyof typeof fullPaint)[]) {
+		expect(mixedPaint[key]).not.toBe(fullPaint[key]);
+	}
+	await expect.poll(() => paint('A')).toEqual(mixedPaint);
+});
+
+test('paints dependency curves above cards with local casing and no arrowheads', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 1440, height: 1800 });
+	await load(page, isolatedParent(true));
+	await card(page, 'P').getByTestId('kanban-subtasks-toggle').click();
+	await page.mouse.move(0, 0);
+	await expect(board(page).getByTestId('kanban-family-line')).toHaveCount(2);
+	await expect(board(page).getByTestId('kanban-dependency')).toHaveCount(0);
+	await keyboardFocus(page, action(page, 'C2'));
+	const line = board(page).getByTestId('kanban-dependency');
+	await expect(line).toHaveCount(1);
+	await expect(line).toHaveAttribute('d', /[Cc]/);
+	await expect(line).toHaveCSS('stroke-width', '2px');
+	await expect(line).toHaveCSS('marker-end', 'none');
+	const casing = line.locator('..').locator('path[data-casing]');
+	expect(await casing.count()).toBeGreaterThan(0);
+	for (const stroke of await casing.all()) await expect(stroke).toHaveCSS('stroke-width', '4px');
+	const family = board(page).getByTestId('kanban-family-line');
+	for (const stroke of await family.all()) {
+		await expect(stroke).toHaveCSS('stroke-width', '1.5px');
+		const casings = stroke.locator('..').locator('path[data-casing]');
+		expect(await casings.count()).toBeGreaterThan(0);
+		for (const casing of await casings.all())
+			await expect(casing).toHaveCSS('stroke-width', '3.5px');
+	}
+	const layering = await line.evaluate((node) => {
+		const svg = node.closest('svg')!;
+		const strip = node.closest('[data-testid="kanban-strip"]');
+		const style = getComputedStyle(svg);
+		const focused = document.activeElement!.closest('[data-diagram-task]')!;
+		return {
+			strip: !!strip,
+			pointerEvents: style.pointerEvents,
+			overlay: Number(style.zIndex),
+			card: Number(getComputedStyle(focused).zIndex)
+		};
+	});
+	expect(layering).toEqual({ strip: true, pointerEvents: 'none', overlay: 10, card: 15 });
+});
+
+test('routes same-column dependencies outside endpoint and intervening card text', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 1440, height: 1800 });
+	await load(
+		page,
+		makePlan([
+			kanbanTask('A', {
+				status: 'in_progress',
+				title: 'First endpoint title',
+				owners: ['Ada'],
+				start: '2027-01-03',
+				end: '2027-01-04'
+			}),
+			kanbanTask('U', {
+				status: 'in_progress',
+				title: 'Intervening card title',
+				owners: ['Lin'],
+				start: '2027-01-03',
+				end: '2027-01-04'
+			}),
+			kanbanTask('B', {
+				status: 'in_progress',
+				title: 'Last endpoint title',
+				owners: ['Sam'],
+				start: '2027-01-03',
+				end: '2027-01-04',
+				dependsOn: ['A']
+			})
+		])
+	);
+	await keyboardFocus(page, action(page, 'A'));
+	const line = board(page).getByTestId('kanban-dependency');
+	await expect(line).toHaveCount(1);
+	const geometry = await line.evaluate((node) => {
+		const path = node as SVGPathElement;
+		const matrix = path.getScreenCTM()!;
+		const length = path.getTotalLength();
+		const point = (distance: number) => {
+			const p = path.getPointAtLength(distance);
+			return new DOMPoint(p.x, p.y).matrixTransform(matrix);
+		};
+		const cards = ['A', 'U', 'B'].map((id) => {
+			const card = document.querySelector<HTMLElement>(
+				`[data-testid="kanban"] [data-diagram-task="${id}"]`
+			)!;
+			const station = card
+				.querySelector<HTMLElement>('[data-diagram-station]')!
+				.getBoundingClientRect();
+			const title = card.querySelector<HTMLElement>('[data-testid="kanban-card-title"]')!;
+			const metadata = [...card.children].filter((element) => element.matches('div.secondary.h-4'));
+			return {
+				box: card.getBoundingClientRect(),
+				station: {
+					x: station.left + station.width / 2,
+					y: station.top + station.height / 2,
+					radius: station.width / 2
+				},
+				text: [title, ...metadata].map((element) => element.getBoundingClientRect())
+			};
+		});
+		const samples = Array.from({ length: Math.ceil(length * 2) + 1 }, (_, i) =>
+			point(Math.min(i / 2, length))
+		);
+		const start = point(0),
+			end = point(length);
+		return {
+			d: path.getAttribute('d'),
+			textBoxCount: cards.map((card) => card.text.length),
+			crossesText: samples.some((p) =>
+				cards.some((card) =>
+					card.text.some(
+						(box) =>
+							p.x >= box.left - 1 &&
+							p.x <= box.right + 1 &&
+							p.y >= box.top - 1 &&
+							p.y <= box.bottom + 1
+					)
+				)
+			),
+			outsideCards: samples
+				.filter((p) => p.y > cards[0].station.y + 0.01 && p.y < cards[2].station.y - 0.01)
+				.every((p) => p.x < Math.min(cards[0].box.left, cards[2].box.left)),
+			endpoints: [
+				[start, cards[0]],
+				[end, cards[2]]
+			].map(([point, card]) => {
+				const p = point as DOMPoint;
+				const endpoint = card as (typeof cards)[number];
+				return {
+					gap:
+						Math.hypot(p.x - endpoint.station.x, p.y - endpoint.station.y) -
+						endpoint.station.radius,
+					inlineStart: p.x < endpoint.station.x
+				};
+			})
+		};
+	});
+	expect(geometry.d).toMatch(/C/);
+	expect(geometry.d).not.toMatch(/[LQ]/);
+	expect(geometry.textBoxCount).toEqual([3, 3, 3]);
+	expect(geometry.crossesText).toBe(false);
+	expect(geometry.outsideCards).toBe(true);
+	for (const endpoint of geometry.endpoints) {
+		expect(endpoint.inlineStart).toBe(true);
+		expect(endpoint.gap).toBeGreaterThanOrEqual(1);
+		expect(endpoint.gap).toBeLessThanOrEqual(2);
+	}
+});
+
+test('keeps a first-column gutter casing inside the clip at minimum width and during horizontal scroll', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 480, height: 1000 });
+	await load(
+		page,
+		makePlan([
+			kanbanTask('A', { dependsOn: ['C'] }),
+			kanbanTask('B', { dependsOn: ['A'] }),
+			kanbanTask('C', { status: 'in_progress' })
+		])
+	);
+	await page.mouse.move(0, 0);
+	await keyboardFocus(page, action(page, 'A'));
+	const line = board(page).getByTestId('kanban-dependency');
+	await expect(line).toHaveCount(2);
+	const sameColumn = board(page).locator(
+		'[data-testid="kanban-dependency"][data-from="A"][data-to="B"]'
+	);
+	await expect(sameColumn).toHaveCount(1);
+	await expect
+		.poll(() =>
+			strip(page).evaluate((node) => {
+				const content = node.firstElementChild!;
+				return content.getBoundingClientRect().width;
+			})
+		)
+		.toBe(576);
+	const geometry = () =>
+		sameColumn.evaluate((node) => {
+			const path = node as SVGPathElement;
+			const root = path.closest('[data-testid="kanban"]')!;
+			const matrix = path.getScreenCTM()!;
+			const length = path.getTotalLength();
+			const clipLeft = root
+				.querySelector('[data-testid="kanban-stage-heading"]')!
+				.getBoundingClientRect().right;
+			const strip = root.querySelector('[data-testid="kanban-strip"]')!;
+			const stripRight = strip.getBoundingClientRect().right;
+			const casing = path.parentElement!.querySelector('[data-casing]')!;
+			const halfCasing = parseFloat(getComputedStyle(casing).strokeWidth) / 2;
+			const samples = Array.from({ length: Math.ceil(length * 2) + 1 }, (_, i) => {
+				const p = path.getPointAtLength(Math.min(i / 2, length));
+				return new DOMPoint(p.x, p.y).matrixTransform(matrix);
+			});
+			const cards = ['A', 'B'].map((id) => {
+				const card = root.querySelector(`[data-diagram-task="${id}"]`)!.getBoundingClientRect();
+				return { left: card.left, right: card.right };
+			});
+			return {
+				halfCasing,
+				clearance: Math.min(...samples.map((p) => p.x)) - halfCasing - clipLeft,
+				cardsPartlyVisible: cards.every(
+					(card) => card.left >= clipLeft && card.right > stripRight && card.left < stripRight
+				),
+				endpoints: [0, length].map((distance, i) => {
+					const point = path.getPointAtLength(distance);
+					const screen = new DOMPoint(point.x, point.y).matrixTransform(matrix);
+					const station = root
+						.querySelector(`[data-diagram-station="${['A', 'B'][i]}"]`)!
+						.getBoundingClientRect();
+					return (
+						Math.hypot(
+							screen.x - station.left - station.width / 2,
+							screen.y - station.top - station.height / 2
+						) -
+						station.width / 2
+					);
+				})
+			};
+		});
+	const assertGutter = async () => {
+		await expect.poll(async () => (await geometry()).clearance).toBeGreaterThanOrEqual(-0.01);
+		const sample = await geometry();
+		expect(sample.halfCasing).toBe(2);
+		for (const gap of sample.endpoints) {
+			expect(gap).toBeGreaterThanOrEqual(1);
+			expect(gap).toBeLessThanOrEqual(2);
+		}
+	};
+	await strip(page).evaluate((node) => (node.scrollLeft = 0));
+	await assertGutter();
+	await strip(page).evaluate((node) => {
+		// Make the right clip pass through both first-column cards.
+		node.style.maxWidth = '13rem';
+		node.scrollLeft = 1;
+	});
+	await expect.poll(() => strip(page).evaluate((node) => node.scrollLeft)).toBeGreaterThan(0);
+	await expect.poll(async () => (await geometry()).cardsPartlyVisible).toBe(true);
+	await assertGutter();
+});
+
+test('leaves two rem from the parent row to the first subtask card', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await load(page, isolatedParent(true));
+	await card(page, 'P').getByTestId('kanban-subtasks-toggle').click();
+	const gap = await board(page).evaluate((root) => {
+		const row = root
+			.querySelector('[data-diagram-task="P"]')!
+			.closest('[data-testid="kanban-card-row"]')!;
+		const children = [...root.querySelectorAll<HTMLElement>('[data-diagram-parent="P"]')];
+		return {
+			actual:
+				Math.min(...children.map((child) => child.getBoundingClientRect().top)) -
+				row.getBoundingClientRect().bottom,
+			expected: 2 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+		};
+	});
+	expect(gap.actual).toBeCloseTo(gap.expected, 1);
+});
+
+test('keeps family endpoints attached through entry, exit and interrupted motion', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.setViewportSize({ width: 1440, height: 1800 });
+	await load(page, isolatedParent(true));
+	await page.mouse.move(0, 0);
+	const control = card(page, 'P').getByTestId('kanban-subtasks-toggle');
+	await control.click();
+	await expect(board(page).getByTestId('kanban-family-line')).toHaveCount(2);
+	await control.click();
+	await waitForAnimations(board(page));
+	const result = await board(page).evaluate(async (root) => {
+		const toggle = root.querySelector<HTMLButtonElement>(
+			'[data-diagram-task="P"] [data-testid="kanban-subtasks-toggle"]'
+		)!;
+		const band = root.querySelector<HTMLElement>('[data-testid="kanban-band"][data-parent="P"]')!;
+		const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		const sample = () => {
+			const errors: number[] = [];
+			const parent = root.querySelector<HTMLElement>('[data-diagram-task="P"]')!;
+			const parentBox = parent.getBoundingClientRect();
+			const parentStation = parent
+				.querySelector<HTMLElement>('[data-diagram-station]')!
+				.getBoundingClientRect();
+			const bandBox = band.getBoundingClientRect();
+			const viewport = root
+				.querySelector<HTMLElement>('[data-testid="kanban-scroll"]')!
+				.getBoundingClientRect();
+			const visible = (box: DOMRect) =>
+				box.right > viewport.left &&
+				box.left < viewport.right &&
+				box.bottom > viewport.top &&
+				box.top < viewport.bottom;
+			for (const child of root.querySelectorAll<HTMLElement>('[data-diagram-parent="P"]')) {
+				const box = child.getBoundingClientRect();
+				const endpointVisible =
+					box.top > bandBox.top && box.top < bandBox.bottom && visible(box) && visible(parentBox);
+				if (
+					endpointVisible &&
+					!root.querySelector(
+						`[data-testid="kanban-family-line"][data-parent="P"][data-child="${child.dataset.diagramTask}"]`
+					)
+				)
+					errors.push(Infinity);
+			}
+			for (const line of root.querySelectorAll<SVGPathElement>(
+				'[data-testid="kanban-family-line"][data-parent="P"]'
+			)) {
+				const child = root.querySelector<HTMLElement>(
+					`[data-diagram-task="${line.dataset.child}"]`
+				);
+				if (!child || !line.getScreenCTM() || !band.getBoundingClientRect().height) continue;
+				const childBox = child.getBoundingClientRect();
+				const childStation = child
+					.querySelector<HTMLElement>('[data-diagram-station]')!
+					.getBoundingClientRect();
+				const matrix = line.getScreenCTM()!;
+				const p = line.getPointAtLength(0);
+				const q = line.getPointAtLength(line.getTotalLength());
+				const start = new DOMPoint(p.x, p.y).matrixTransform(matrix);
+				const end = new DOMPoint(q.x, q.y).matrixTransform(matrix);
+				errors.push(
+					Math.max(
+						Math.abs(start.x - parentStation.left - parentStation.width / 2),
+						Math.abs(start.y - parentBox.bottom),
+						Math.abs(end.x - childStation.left - childStation.width / 2),
+						Math.abs(end.y - childBox.top)
+					)
+				);
+			}
+			return errors;
+		};
+		const originalAnimate = Element.prototype.animate;
+		let captured: Animation[] = [];
+		let heightCreated: (() => void) | undefined;
+		// Pause at creation, before a slow frame can finish the geometry move.
+		Element.prototype.animate = function (keyframes, options) {
+			const animation = originalAnimate.call(this, keyframes, options);
+			const end = animation.effect!.getComputedTiming().endTime;
+			// Let Svelte's zero-duration setup animations start the content fades.
+			if (root.contains(this) && typeof end === 'number' && end > 0 && Number.isFinite(end)) {
+				animation.pause();
+				animation.currentTime = 0;
+				captured.push(animation);
+				if (
+					this === band &&
+					(animation.effect as KeyframeEffect).getKeyframes().some((frame) => 'height' in frame)
+				)
+					heightCreated?.();
+			}
+			return animation;
+		};
+		const begin = async () => {
+			captured = [];
+			const ready = new Promise<void>((resolve) => (heightCreated = resolve));
+			toggle.click();
+			await ready;
+			await nextFrame();
+			await nextFrame();
+			return captured;
+		};
+		const step = async (animations: Animation[], fraction: number) => {
+			for (const animation of animations) {
+				if (animation.playState === 'idle') continue;
+				const end = animation.effect!.getComputedTiming().endTime;
+				if (typeof end === 'number' && Number.isFinite(end)) animation.currentTime = end * fraction;
+			}
+			// Let the geometry sampler read this position, then let Svelte paint the paths.
+			await nextFrame();
+			await nextFrame();
+			return { fraction, errors: sample(), height: band.getBoundingClientRect().height };
+		};
+		const finish = async (animations: Animation[]) => {
+			for (const animation of animations) if (animation.playState !== 'idle') animation.finish();
+			await nextFrame();
+			await nextFrame();
+		};
+		const samplePhase = async (animations: Animation[]) => {
+			const samples = [];
+			for (const fraction of [0, 0.25, 0.5, 0.75, 1])
+				samples.push(await step(animations, fraction));
+			await finish(animations);
+			return samples;
+		};
+		try {
+			const entry = await samplePhase(await begin());
+			const exit = await samplePhase(await begin());
+			const reopening = await begin();
+			const beforeRetarget = await step(reopening, 0.5);
+			const interrupted = await samplePhase(await begin());
+			return { entry, exit, interrupted, beforeRetarget };
+		} finally {
+			Element.prototype.animate = originalAnimate;
+			for (const animation of captured) if (animation.playState !== 'idle') animation.finish();
+		}
+	});
+	expect(result.beforeRetarget.errors.length).toBeGreaterThan(0);
+	for (const error of result.beforeRetarget.errors) expect(error).toBeLessThanOrEqual(3);
+	for (const phase of [result.entry, result.exit, result.interrupted]) {
+		expect(phase.map((sample) => sample.fraction)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+		expect(phase.some((sample) => sample.errors.length > 0)).toBe(true);
+		for (const sample of phase)
+			for (const error of sample.errors) expect(error).toBeLessThanOrEqual(3);
+	}
+	expect(result.entry[2].height).toBeGreaterThan(result.entry[0].height);
+	expect(result.entry[2].height).toBeLessThan(result.entry[4].height);
+	for (const phase of [result.exit, result.interrupted]) {
+		expect(phase[2].height).toBeLessThan(phase[0].height);
+		expect(phase[2].height).toBeGreaterThan(phase[4].height);
+	}
+	expect(result.interrupted[0].height).toBeCloseTo(result.beforeRetarget.height, 0);
+	await waitForAnimations(board(page));
+	await expect(board(page).getByTestId('kanban-family-line')).toHaveCount(0);
+});
+
+test('clips connector casing to card, band and background ground in dark mode', async ({
+	page
+}) => {
+	await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 1440, height: 1800 });
+	const plan = isolatedParent(true);
+	const outside = plan.tasks.find((task) => task.id === 'U')!;
+	outside.status = 'in_progress';
+	outside.dependsOn = ['C2'];
+	await load(page, plan);
+	await card(page, 'P').getByTestId('kanban-subtasks-toggle').click();
+	await keyboardFocus(page, action(page, 'C2'));
+	await expect(board(page).getByTestId('kanban-dependency')).toHaveCount(2);
+	const rendered = await board(page).evaluate((root) => {
+		const band = root.querySelector<HTMLElement>(
+			'[data-testid="kanban-band"][data-expanded="true"]'
+		)!;
+		const bandBox = band.getBoundingClientRect();
+		const contains = (box: DOMRect, p: DOMPoint, inset = 0) =>
+			p.x >= box.left + inset &&
+			p.x <= box.right - inset &&
+			p.y >= box.top + inset &&
+			p.y <= box.bottom - inset;
+		const surfaces = [...root.querySelectorAll<HTMLElement>('[data-diagram-task]')].map((card) => ({
+			box: card.getBoundingClientRect(),
+			ground: getComputedStyle(card).backgroundColor,
+			child: !!card.dataset.diagramParent
+		}));
+		const coverage = new Set<string>();
+		const failures: string[] = [];
+		let structureValid = true;
+		for (const ink of root.querySelectorAll<SVGPathElement>(
+			'[data-testid="kanban-family-line"], [data-testid="kanban-dependency"]'
+		)) {
+			const casings = [...ink.parentElement!.querySelectorAll<SVGPathElement>('path[data-casing]')];
+			const matrix = ink.getScreenCTM()!;
+			structureValid &&=
+				casings.length > 0 &&
+				casings[0].dataset.ground === 'background' &&
+				!casings[0].hasAttribute('clip-path');
+			for (const casing of casings) {
+				structureValid &&=
+					casing.getAttribute('d') === ink.getAttribute('d') &&
+					getComputedStyle(casing).filter === 'none' &&
+					!!(casing.compareDocumentPosition(ink) & Node.DOCUMENT_POSITION_FOLLOWING);
+				if (casing === casings[0]) continue;
+				const ref = casing.getAttribute('clip-path')?.match(/^url\(#(.+)\)$/)?.[1];
+				const clip = ref ? document.getElementById(ref) : null;
+				structureValid &&=
+					clip?.tagName.toLowerCase() === 'clippath' &&
+					clip.getAttribute('clipPathUnits') === 'userSpaceOnUse' &&
+					clip.querySelectorAll('rect').length === 1 &&
+					['card', 'band'].includes(casing.dataset.ground ?? '');
+			}
+			const length = ink.getTotalLength();
+			for (let at = 0.5; at < length; at += 0.5) {
+				const p = ink.getPointAtLength(at);
+				const screen = new DOMPoint(p.x, p.y).matrixTransform(matrix);
+				const card = surfaces.find(
+					(surface) =>
+						contains(surface.box, screen, 3) && (!surface.child || contains(bandBox, screen, 3))
+				);
+				const insideBand = contains(bandBox, screen, 3);
+				// Omit anti-aliased borders. Other samples prove the actual paint selection.
+				if (!card && surfaces.some((surface) => contains(surface.box, screen, -3))) continue;
+				if (!insideBand && contains(bandBox, screen, -3)) continue;
+				const expected = card
+					? { kind: 'card', ground: card.ground }
+					: insideBand
+						? { kind: 'band', ground: getComputedStyle(band).backgroundColor }
+						: { kind: 'background', ground: getComputedStyle(root).backgroundColor };
+				let painted: SVGPathElement | undefined;
+				for (const casing of casings) {
+					const ref = casing.getAttribute('clip-path')?.match(/^url\(#(.+)\)$/)?.[1];
+					if (!ref) {
+						painted = casing;
+						continue;
+					}
+					const rect = document.getElementById(ref)?.querySelector<SVGRectElement>('rect');
+					if (
+						rect &&
+						p.x >= rect.x.baseVal.value &&
+						p.x <= rect.x.baseVal.value + rect.width.baseVal.value &&
+						p.y >= rect.y.baseVal.value &&
+						p.y <= rect.y.baseVal.value + rect.height.baseVal.value
+					)
+						painted = casing;
+				}
+				coverage.add(expected.kind);
+				if (
+					!painted ||
+					painted.dataset.ground !== expected.kind ||
+					getComputedStyle(painted).stroke !== expected.ground
+				)
+					failures.push(
+						`${expected.kind} at ${screen.x},${screen.y}: ${painted?.dataset.ground}/${painted && getComputedStyle(painted).stroke}, expected ${expected.ground}`
+					);
+			}
+		}
+		return { structureValid, coverage: [...coverage].sort(), failures: failures.slice(0, 10) };
+	});
+	expect(rendered.structureValid).toBe(true);
+	expect(rendered.coverage).toEqual(['background', 'band', 'card']);
+	expect(rendered.failures).toEqual([]);
+});
+
+test('preserves band boundaries and connector strokes in forced colors', async ({ page }) => {
+	await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 1440, height: 1800 });
+	await load(page, isolatedParent(true));
+	await card(page, 'P').getByTestId('kanban-subtasks-toggle').click();
+	await keyboardFocus(page, action(page, 'C2'));
+	const dependency = board(page).getByTestId('kanban-dependency');
+	const family = board(page).getByTestId('kanban-family-line');
+	await expect(dependency).toHaveCount(1);
+	await expect(family).toHaveCount(2);
+	const colors = await board(page).evaluate((root) => {
+		const system = document.createElement('span');
+		system.style.color = 'CanvasText';
+		system.style.backgroundColor = 'Canvas';
+		root.append(system);
+		const ink = getComputedStyle(system).color;
+		const ground = getComputedStyle(system).backgroundColor;
+		system.remove();
+		const line = root.querySelector<SVGPathElement>('[data-testid="kanban-dependency"]')!;
+		const familyLine = root.querySelector<SVGPathElement>('[data-testid="kanban-family-line"]')!;
+		const casing = (path: SVGPathElement) =>
+			getComputedStyle(path.parentElement!.querySelector('path[data-casing]')!).stroke;
+		return {
+			ink,
+			ground,
+			dependency: getComputedStyle(line).stroke,
+			family: getComputedStyle(familyLine).stroke,
+			dependencyCasing: casing(line),
+			familyCasing: casing(familyLine),
+			toggle: getComputedStyle(root.querySelector('[data-testid="kanban-subtasks-toggle"] svg')!)
+				.stroke,
+			bandBorder: getComputedStyle(
+				root.querySelector('[data-testid="kanban-band"][data-expanded="true"]')!
+			).borderTopColor
+		};
+	});
+	expect(colors.dependency).toBe(colors.ink);
+	expect(colors.family).toBe(colors.ink);
+	expect(colors.toggle).toBe(colors.ink);
+	expect(colors.dependencyCasing).toBe(colors.ground);
+	expect(colors.familyCasing).toBe(colors.ground);
+	expect(colors.bandBorder).not.toBe(colors.ground);
+});
+
 test('keeps unrelated cycle connectors hidden until their own route is focused', async ({
 	page
 }) => {
@@ -1621,19 +2249,24 @@ test('updates the connector as another card reorders its focused endpoint', asyn
 	await expect(line).toHaveAttribute('data-to', 'D');
 	await expect
 		.poll(() =>
-			board(page).evaluate((root) => {
-				const path = root.querySelector<SVGPathElement>('[data-testid="kanban-dependency"]')!;
-				const dot = root.querySelector<HTMLElement>('[data-diagram-station="C"]')!;
-				const base = root.getBoundingClientRect();
-				const rect = dot.getBoundingClientRect();
-				const point = path.getPointAtLength(0);
-				return Math.hypot(
-					point.x + base.left - rect.left - rect.width / 2,
-					point.y + base.top - rect.top - rect.height / 2
-				);
+			line.evaluate((node) => {
+				const path = node as SVGPathElement;
+				const matrix = path.getScreenCTM()!;
+				return ['C', 'D'].map((id, i) => {
+					const point = path.getPointAtLength(i === 0 ? 0 : path.getTotalLength());
+					const screen = new DOMPoint(point.x, point.y).matrixTransform(matrix);
+					const dot = document
+						.querySelector<HTMLElement>(`[data-testid="kanban"] [data-diagram-station="${id}"]`)!
+						.getBoundingClientRect();
+					const gap =
+						Math.hypot(screen.x - dot.left - dot.width / 2, screen.y - dot.top - dot.height / 2) -
+						dot.width / 2;
+					return gap >= 1 && gap <= 2;
+				});
 			})
 		)
-		.toBeLessThan(2);
+		.toEqual([true, true]);
+	await expect(line).toHaveAttribute('d', /[Cc]/);
 });
 
 test('keeps Kanban, dialog edits and Preview available after an offline reload', async ({

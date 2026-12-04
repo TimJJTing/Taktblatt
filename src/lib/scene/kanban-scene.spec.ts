@@ -8,7 +8,10 @@ import { isolatedParent, kanbanTask, unrelatedCycle } from './kanban-fixtures.te
 import {
 	kanbanNodeEdges,
 	kanbanScene,
+	kanbanCurveIntersectsRect,
 	type KanbanCardGeometry,
+	type KanbanCurve,
+	type KanbanPoint,
 	type KanbanRect
 } from './kanban-scene.ts';
 
@@ -55,24 +58,63 @@ function scene(
 	return { route, result: kanbanScene({ edges, route, cards, viewport: clip }) };
 }
 
+/** Sample the actual SVG route, including each rounded corner. */
+function pathSamples(d: string): KanbanPoint[] {
+	const tokens = d.match(/[MLCQ]|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)!;
+	let at = 0;
+	let current: KanbanPoint = { x: 0, y: 0 };
+	const point = () => ({ x: Number(tokens[at++]), y: Number(tokens[at++]) });
+	const samples: KanbanPoint[] = [];
+	while (at < tokens.length) {
+		const command = tokens[at++];
+		if (command === 'M') {
+			current = point();
+			samples.push(current);
+			continue;
+		}
+		const start = current;
+		const a = point();
+		const b = command === 'L' ? a : point();
+		const end = command === 'C' ? point() : b;
+		if (!['L', 'C', 'Q'].includes(command)) throw new Error(`Unsupported route: ${d}`);
+		for (let i = 1; i <= 100; i++) {
+			const t = i / 100;
+			const u = 1 - t;
+			const coordinate = (axis: 'x' | 'y') =>
+				command === 'C'
+					? u ** 3 * start[axis] +
+						3 * u ** 2 * t * a[axis] +
+						3 * u * t ** 2 * b[axis] +
+						t ** 3 * end[axis]
+					: command === 'Q'
+						? u ** 2 * start[axis] + 2 * u * t * a[axis] + t ** 2 * end[axis]
+						: u * start[axis] + t * end[axis];
+			samples.push({ x: coordinate('x'), y: coordinate('y') });
+		}
+		current = end;
+	}
+	return samples;
+}
+
 describe('Kanban route visibility', () => {
 	it('hides every edge at rest and hides unrelated cycle warnings during the A route', () => {
 		const plan = unrelatedCycle();
-		const resting = scene(plan, null).result;
-		expect(resting.paths).toEqual([]);
-		expect([...resting.dimmedCardIds]).toEqual([]);
-		const active = scene(plan, 'A').result;
-		expect(active.paths.map((path) => path.key)).toEqual([lineKey('A', 'B')]);
-		expect(active.paths[0].cycle).toBe(false);
-		expect([...active.litCardIds].sort()).toEqual(['A', 'B']);
-		expect([...active.dimmedCardIds].sort()).toEqual(['X', 'Y']);
-		const cycle = scene(plan, 'X').result;
-		expect(cycle.paths.map((path) => path.key).sort()).toEqual([
+		const resting = scene(plan, null);
+		expect(resting.result.paths).toEqual([]);
+		expect(resting.route.active).toBe(false);
+		const active = scene(plan, 'A');
+		expect(active.result.paths.map((path) => path.key)).toEqual([lineKey('A', 'B')]);
+		expect(active.result.paths[0].cycle).toBe(false);
+		expect([...active.route.onRouteRowIds].sort()).toEqual(['A', 'B']);
+		expect(active.route.active).toBe(true);
+		for (const id of ['X', 'Y']) expect(active.route.onRouteRowIds.has(id)).toBe(false);
+		const cycle = scene(plan, 'X');
+		expect(cycle.result.paths.map((path) => path.key).sort()).toEqual([
 			lineKey('X', 'Y'),
 			lineKey('Y', 'X')
 		]);
-		expect(cycle.paths.every((path) => path.cycle)).toBe(true);
-		expect([...cycle.litCardIds].sort()).toEqual(['X', 'Y']);
+		expect(cycle.result.paths.every((path) => path.cycle)).toBe(true);
+		expect([...cycle.route.onRouteRowIds].sort()).toEqual(['X', 'Y']);
 	});
 
 	it('excludes a shortcut joining opposite sides of a focused route', () => {
@@ -90,42 +132,88 @@ describe('Kanban route visibility', () => {
 });
 
 describe('Kanban connector geometry', () => {
-	it('attaches orthogonal paths to station points and routes outside opaque card interiors', () => {
-		const plan = makePlan([
-			kanbanTask('A'),
-			kanbanTask('B', { dependsOn: ['A'] }),
-			kanbanTask('U')
-		]);
+	it.each([
+		{ x: 300, y: 250 },
+		{ x: 40, y: 250 }
+	])('keeps stable endpoints clear of station glyphs for a curve to %o', (destination) => {
+		const plan = makePlan([kanbanTask('A'), kanbanTask('B', { dependsOn: ['A'] })]);
 		const cards = new Map<string, KanbanCardGeometry>([
-			['A', { box: { x: 40, y: 70, w: 180, h: 100 }, station: { x: 40, y: 90 } }],
-			['B', { box: { x: 300, y: 250, w: 180, h: 100 }, station: { x: 300, y: 270 } }],
-			['U', { box: { x: 40, y: 250, w: 180, h: 100 }, station: { x: 40, y: 270 } }]
+			['A', { box: { x: 40, y: 70, w: 180, h: 100 }, station: { x: 48, y: 90 } }],
+			[
+				'B',
+				{
+					box: { ...destination, w: 180, h: 100 },
+					station: { x: destination.x + 8, y: destination.y + 20 }
+				}
+			]
 		]);
 		const path = scene(plan, 'A', cards).result.paths[0];
 		expect(path).toMatchObject({ key: lineKey('A', 'B'), from: 'A', to: 'B' });
-		expect(path.points[0]).toEqual(cards.get('A')!.station);
-		expect(path.points.at(-1)).toEqual(cards.get('B')!.station);
-		expect(path.points.length).toBeGreaterThanOrEqual(2);
-		for (let i = 1; i < path.points.length; i++) {
-			const a = path.points[i - 1],
-				b = path.points[i];
-			expect(a.x === b.x || a.y === b.y).toBe(true);
-			expect([a.x, a.y, b.x, b.y].every(Number.isFinite)).toBe(true);
-			for (const { box } of cards.values()) {
-				const crosses =
-					a.x === b.x
-						? a.x > box.x &&
-							a.x < box.x + box.w &&
-							Math.max(a.y, b.y) > box.y &&
-							Math.min(a.y, b.y) < box.y + box.h
-						: a.y > box.y &&
-							a.y < box.y + box.h &&
-							Math.max(a.x, b.x) > box.x &&
-							Math.min(a.x, b.x) < box.x + box.w;
-				expect(crosses, `segment ${i} enters a card`).toBe(false);
-			}
+		for (const [point, station] of [
+			[path.points[0], cards.get('A')!.station],
+			[path.points.at(-1)!, cards.get('B')!.station]
+		]) {
+			const gap = Math.hypot(point.x - station.x, point.y - station.y);
+			expect(gap).toBeGreaterThanOrEqual(9);
+			expect(gap).toBeLessThanOrEqual(10);
 		}
+		expect(scene(plan, 'A', cards).result.paths[0].key).toBe(path.key);
 	});
+
+	it.each([false, true])(
+		'routes same-column dependencies through the inline-start gutter (reverse: %s)',
+		(reverse) => {
+			const plan = makePlan([
+				kanbanTask('A', { status: 'in_progress' }),
+				kanbanTask('U', { status: 'in_progress' }),
+				kanbanTask('B', { status: 'in_progress', dependsOn: ['A'] })
+			]);
+			const cards = new Map<string, KanbanCardGeometry>([
+				[
+					'A',
+					{
+						box: { x: 40, y: reverse ? 430 : 70, w: 180, h: 100 },
+						station: { x: 61, y: reverse ? 450 : 90 },
+						stationRadius: 8
+					}
+				],
+				['U', { box: { x: 40, y: 250, w: 180, h: 100 }, station: { x: 61, y: 270 } }],
+				[
+					'B',
+					{
+						box: { x: 40, y: reverse ? 70 : 430, w: 180, h: 100 },
+						station: { x: 61, y: reverse ? 90 : 450 },
+						stationRadius: 12
+					}
+				]
+			]);
+			const path = scene(plan, 'A', cards).result.paths[0];
+			const samples = pathSamples(path.d);
+			const a = cards.get('A')!;
+			const b = cards.get('B')!;
+			for (const [point, card] of [
+				[samples[0], a],
+				[samples.at(-1)!, b]
+			] as const) {
+				expect(point.x).toBeLessThan(card.station.x);
+				expect(point.y).toBeCloseTo(card.station.y);
+				const gap = Math.hypot(point.x - card.station.x, point.y - card.station.y);
+				expect(gap).toBeGreaterThanOrEqual(card.stationRadius! + 1);
+				expect(gap).toBeLessThanOrEqual(card.stationRadius! + 2);
+			}
+			const between = samples.filter(({ y }) => y > 90.01 && y < 449.99);
+			expect(between.length).toBeGreaterThan(10);
+			for (const point of between) {
+				expect(point.x, `route enters a card at ${JSON.stringify(point)}`).toBeLessThan(
+					Math.min(a.box.x, b.box.x)
+				);
+			}
+			expect(path.points[1].x).toBeLessThanOrEqual(path.points[0].x);
+			expect(path.points.at(-2)!.x).toBeLessThanOrEqual(path.points.at(-1)!.x);
+			expect(path.d).toMatch(/C/);
+			expect(path.d).not.toMatch(/[LQ]/);
+		}
+	);
 
 	it.each([
 		{ x: 40, y: -120, w: 180, h: 100 },
@@ -138,9 +226,9 @@ describe('Kanban connector geometry', () => {
 			['A', { box, station: { x: box.x, y: box.y + 20 } }],
 			['B', { box: { x: 300, y: 70, w: 180, h: 100 }, station: { x: 300, y: 90 } }]
 		]);
-		const result = scene(plan, 'A', cards).result;
+		const { result, route } = scene(plan, 'A', cards);
 		expect(result.paths).toEqual([]);
-		expect([...result.litCardIds].sort()).toEqual(['A', 'B']);
+		expect([...route.onRouteRowIds].sort()).toEqual(['A', 'B']);
 	});
 
 	it('keeps a partially visible endpoint eligible instead of treating it as wholly offscreen', () => {
@@ -162,6 +250,57 @@ describe('Kanban connector geometry', () => {
 		const returned = scene(plan, 'A').result.paths[0];
 		expect(returned.key).toBe(initial.key);
 		expect(returned.points).toEqual(initial.points);
+	});
+});
+
+describe('Kanban casing surface intersections', () => {
+	it('finds a crossed surface when both endpoints are outside it', () => {
+		const curve: KanbanCurve = {
+			points: [
+				{ x: 0, y: 0 },
+				{ x: 33, y: 0 },
+				{ x: 67, y: 0 },
+				{ x: 100, y: 0 }
+			],
+			d: 'M0,0 C33,0 67,0 100,0'
+		};
+		expect(kanbanCurveIntersectsRect(curve, { x: 40, y: -2, w: 20, h: 4 })).toBe(true);
+		expect(kanbanCurveIntersectsRect(curve, { x: 40, y: 1.25, w: 20, h: 1 })).toBe(false);
+		expect(kanbanCurveIntersectsRect(curve, { x: 40, y: 1.25, w: 20, h: 1 }, 3.5)).toBe(true);
+	});
+
+	it('omits a surface inside the control hull that the actual curve does not cross', () => {
+		const curve: KanbanCurve = {
+			points: [
+				{ x: 0, y: 0 },
+				{ x: 0, y: 100 },
+				{ x: 100, y: 100 },
+				{ x: 100, y: 0 }
+			],
+			d: 'M0,0 C0,100 100,100 100,0'
+		};
+		expect(kanbanCurveIntersectsRect(curve, { x: 40, y: 70, w: 20, h: 10 })).toBe(true);
+		expect(kanbanCurveIntersectsRect(curve, { x: 40, y: 90, w: 20, h: 5 })).toBe(false);
+	});
+
+	it('checks each cubic segment of a gutter route instead of its endpoint chord', () => {
+		const curve: KanbanCurve = {
+			points: [
+				{ x: 10, y: 10 },
+				{ x: 7, y: 10 },
+				{ x: 3, y: 10 },
+				{ x: 0, y: 10 },
+				{ x: 0, y: 40 },
+				{ x: 0, y: 80 },
+				{ x: 0, y: 110 },
+				{ x: 3, y: 110 },
+				{ x: 7, y: 110 },
+				{ x: 10, y: 110 }
+			],
+			d: 'M10,10 C7,10 3,10 0,10 C0,40 0,80 0,110 C3,110 7,110 10,110'
+		};
+		expect(kanbanCurveIntersectsRect(curve, { x: -1, y: 50, w: 2, h: 10 })).toBe(true);
+		expect(kanbanCurveIntersectsRect(curve, { x: 5, y: 50, w: 3, h: 10 })).toBe(false);
 	});
 });
 
@@ -281,7 +420,7 @@ describe('Kanban node edges (AC-21)', () => {
 				}
 			])
 		);
-		return kanbanScene({ edges, route, cards, viewport });
+		return { route, result: kanbanScene({ edges, route, cards, viewport }) };
 	}
 
 	it('separates parent and child input routes when visible and projects hidden input to the parent', () => {
@@ -293,19 +432,19 @@ describe('Kanban node edges (AC-21)', () => {
 			kanbanTask('U')
 		]);
 		const closedParent = projectedScene(plan, 'P', false);
-		expect([...closedParent.litCardIds].sort()).toEqual(['A', 'D', 'P']);
-		expect(closedParent.paths.map((path) => path.key).sort()).toEqual([
+		expect([...closedParent.route.onRouteRowIds].sort()).toEqual(['A', 'D', 'P']);
+		expect(closedParent.result.paths.map((path) => path.key).sort()).toEqual([
 			lineKey('A', 'P'),
 			lineKey('P', 'D')
 		]);
 		const closedChild = projectedScene(plan, 'C', false);
-		expect([...closedChild.litCardIds].sort()).toEqual(['A', 'D', 'P']);
+		expect([...closedChild.route.onRouteRowIds].sort()).toEqual(['A', 'D', 'P']);
 		const openParent = projectedScene(plan, 'P', true);
-		expect([...openParent.litCardIds].sort()).toEqual(['A', 'P']);
-		expect(openParent.paths.map((path) => path.key)).toEqual([lineKey('A', 'P')]);
+		expect([...openParent.route.onRouteRowIds].sort()).toEqual(['A', 'P']);
+		expect(openParent.result.paths.map((path) => path.key)).toEqual([lineKey('A', 'P')]);
 		const openChild = projectedScene(plan, 'C', true);
-		expect([...openChild.litCardIds].sort()).toEqual(['A', 'C', 'D']);
-		expect(openChild.paths.map((path) => path.key).sort()).toEqual([
+		expect([...openChild.route.onRouteRowIds].sort()).toEqual(['A', 'C', 'D']);
+		expect(openChild.result.paths.map((path) => path.key).sort()).toEqual([
 			lineKey('A', 'C'),
 			lineKey('C', 'D')
 		]);
@@ -314,12 +453,14 @@ describe('Kanban node edges (AC-21)', () => {
 	it('projects parent input when collapsed and the exact child route when expanded', () => {
 		const plan = isolatedParent(true);
 		const collapsed = projectedScene(plan, 'P', false);
-		expect([...collapsed.litCardIds]).toEqual(['P']);
-		expect([...collapsed.dimmedCardIds]).toEqual(['U']);
-		expect(collapsed.paths).toEqual([]);
+		expect([...collapsed.route.onRouteRowIds]).toEqual(['P']);
+		expect(collapsed.route.active).toBe(true);
+		expect(collapsed.route.onRouteRowIds.has('U')).toBe(false);
+		expect(collapsed.result.paths).toEqual([]);
 		const expanded = projectedScene(plan, 'C2', true);
-		expect([...expanded.litCardIds].sort()).toEqual(['C1', 'C2']);
-		expect([...expanded.dimmedCardIds].sort()).toEqual(['P', 'U']);
-		expect(expanded.paths.map((path) => path.key)).toEqual([lineKey('C1', 'C2')]);
+		expect([...expanded.route.onRouteRowIds].sort()).toEqual(['C1', 'C2']);
+		expect(expanded.route.active).toBe(true);
+		for (const id of ['P', 'U']) expect(expanded.route.onRouteRowIds.has(id)).toBe(false);
+		expect(expanded.result.paths.map((path) => path.key)).toEqual([lineKey('C1', 'C2')]);
 	});
 });

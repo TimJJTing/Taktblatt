@@ -35,7 +35,7 @@
 		{@const card = row[column]}
 		<div
 			role="presentation"
-			class="min-w-0 p-1"
+			class="min-w-0 py-1 ps-2 pe-1"
 			style:grid-column={columnIndex + 1}
 			data-testid="kanban-row-cell"
 			data-column={column}

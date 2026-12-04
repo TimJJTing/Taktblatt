@@ -577,6 +577,104 @@ describe('swimlane route projection', () => {
 		}
 	});
 
+	it('keeps family curves attached and independent of parent, child and unrelated routes', async () => {
+		motion.reduced = true;
+		const plan = isolatedParent(true);
+		plan.tasks.push(kanbanTask('X', { parentId: 'P', status: 'canceled' }));
+		const { board, action, card, screen } = await mount(plan);
+		const family = () => [
+			...board.querySelectorAll<SVGPathElement>('[data-testid="kanban-family-line"]')
+		];
+		expect(family()).toHaveLength(0);
+		await openBand(board, 'P');
+		await expect.poll(() => family().length).toBe(3);
+		const pairs = () =>
+			family()
+				.map((line) => `${line.dataset.parent}->${line.dataset.child}`)
+				.sort();
+		expect(pairs()).toEqual(['P->C1', 'P->C2', 'P->X']);
+		expect(edges(board)).toEqual([]);
+		const strokes = family().map((line) => getComputedStyle(line).stroke);
+		for (const line of family()) {
+			const child = line.dataset.child!;
+			const matrix = line.getScreenCTM()!;
+			const start = new DOMPoint(
+				line.getPointAtLength(0).x,
+				line.getPointAtLength(0).y
+			).matrixTransform(matrix);
+			const endPoint = line.getPointAtLength(line.getTotalLength());
+			const end = new DOMPoint(endPoint.x, endPoint.y).matrixTransform(matrix);
+			const parentBox = card('P').getBoundingClientRect();
+			const childBox = card(child).getBoundingClientRect();
+			const stationX = (id: string) => {
+				const rect = card(id)
+					.querySelector<HTMLElement>(`[data-diagram-station="${id}"]`)!
+					.getBoundingClientRect();
+				return rect.left + rect.width / 2;
+			};
+			expect(start.x).toBeCloseTo(stationX('P'), 0);
+			expect(start.y).toBeCloseTo(parentBox.bottom, 0);
+			expect(end.x).toBeCloseTo(stationX(child), 0);
+			expect(end.y).toBeCloseTo(childBox.top, 0);
+			expect(getComputedStyle(line).strokeWidth).toBe('1.5px');
+			expect(line.getAttribute('d')).toMatch(/[Cc]/);
+			const casing = line.parentElement!.querySelector<SVGPathElement>('path[data-casing]')!;
+			expect(getComputedStyle(casing).strokeWidth).toBe('3.5px');
+		}
+		for (const id of ['P', 'C2', 'U']) {
+			await keyboardFocus(action(id));
+			await expect.poll(() => pairs()).toEqual(['P->C1', 'P->C2', 'P->X']);
+			expect(family().map((line) => getComputedStyle(line).stroke)).toEqual(strokes);
+		}
+		(screen.container.querySelector('[data-testid="outside"]') as HTMLElement).focus();
+		await expect.poll(() => edges(board)).toEqual([]);
+	});
+
+	it('mixes all off-route card content without changing opacity', async () => {
+		motion.reduced = true;
+		const { board, card, action } = await mount(isolatedParent(true));
+		const sample = () => {
+			const node = card('P');
+			const title = node.querySelector<HTMLElement>('[data-testid="kanban-card-title"]')!;
+			const toggleButton = toggle(board, 'P');
+			const ready = node.querySelector<HTMLElement>('[data-testid="ready-dot"]')!;
+			const metadata = [...node.children].filter((item) => item.matches('div.h-4'));
+			return {
+				border: getComputedStyle(node).borderLeftColor,
+				icon: getComputedStyle(node.querySelector<SVGElement>('[data-diagram-station] svg')!).color,
+				title: getComputedStyle(title).color,
+				toggle: getComputedStyle(toggleButton).color,
+				ready: getComputedStyle(ready).backgroundColor,
+				metadata: metadata.map((item) => getComputedStyle(item).color),
+				opacities: [node, title, toggleButton, ready, ...metadata].map(
+					(item) => getComputedStyle(item).opacity
+				)
+			};
+		};
+		await openBand(board, 'P');
+		const baseline = sample();
+		expect(baseline.metadata).toHaveLength(2);
+		const reference = document.createElement('span');
+		reference.style.color = `color-mix(in oklab, ${baseline.title} 30%, ${getComputedStyle(card('P')).backgroundColor})`;
+		board.append(reference);
+		const expectedTitle = getComputedStyle(reference).color;
+		reference.remove();
+		await keyboardFocus(action('C2'));
+		await expect.poll(() => sample().border).not.toBe(baseline.border);
+		const dimmed = sample();
+		// Compare color channels, because the browser can round the same mix differently.
+		const channels = (color: string) => color.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
+		expect(dimmed.title.split('(')[0]).toBe(expectedTitle.split('(')[0]);
+		channels(dimmed.title).forEach((value, index) =>
+			expect(value).toBeCloseTo(channels(expectedTitle)[index], 4)
+		);
+		for (const part of ['icon', 'title', 'toggle', 'ready'] as const)
+			expect(dimmed[part]).not.toBe(baseline[part]);
+		expect(dimmed.metadata.every((color, index) => color !== baseline.metadata[index])).toBe(true);
+		expect(dimmed.opacities).toEqual(baseline.opacities);
+		expect(getComputedStyle(action('C2')).outlineStyle).not.toBe('none');
+	});
+
 	it('limits unrelated routes and paints cycle connectors as warnings', async () => {
 		motion.reduced = true;
 		const { board, action, screen } = await mount(unrelatedCycle());

@@ -68,7 +68,9 @@
 <div
 	role="group"
 	class="card relative grid min-w-0 gap-1 rounded-md border bg-background p-2 text-sm"
-	style:border-color={`color-mix(in oklab, var(--muted-foreground) ${level}%, var(--background))`}
+	style:--kanban-mix="{level}%"
+	style:--kanban-paint-duration="{motionDuration(150)}ms"
+	data-dimmed={dimmed}
 	style:transition-duration="{motionDuration(150)}ms"
 	data-diagram-task={card.id}
 	data-diagram-parent={card.parentId}
@@ -100,10 +102,7 @@
 			><span
 				class="status-icon flex size-4 shrink-0"
 				data-diagram-station={card.id}
-				aria-hidden="true"
-				style:color={`color-mix(in oklab, var(--foreground) ${level}%, var(--background))`}
-				style:transition-duration="{motionDuration(150)}ms"
-				><TaskStatusIcon status={card.status} /></span
+				aria-hidden="true"><TaskStatusIcon status={card.status} /></span
 			></button
 		>
 		{#if card.isParent}
@@ -166,10 +165,10 @@
 				use:target={card.id}
 			>
 				<span class="mt-1.5" aria-hidden="true"
-					><ReadyDot readiness={card.readiness} reserve /></span
+					><ReadyDot readiness={card.readiness} reserve color="var(--kanban-ready)" /></span
 				><span
 					class:line-through={card.status === 'done' || card.status === 'canceled'}
-					class:text-muted-foreground={card.status === 'done' || card.status === 'canceled'}
+					class:secondary={card.status === 'done' || card.status === 'canceled'}
 					data-testid="kanban-card-title"
 					class="title min-w-0 font-medium wrap-anywhere">{title}</span
 				>
@@ -181,7 +180,7 @@
 	<Hint text={owners} focusable={false}
 		>{#snippet child({ props })}<div
 				{...props}
-				class="h-4 min-w-0 truncate text-xs leading-4 text-muted-foreground"
+				class="secondary h-4 min-w-0 truncate text-xs leading-4"
 			>
 				{owners}
 			</div>{/snippet}</Hint
@@ -189,7 +188,7 @@
 	<Hint text={dates} focusable={false}
 		>{#snippet child({ props })}<div
 				{...props}
-				class="h-4 min-w-0 truncate text-xs leading-4 text-muted-foreground"
+				class="secondary h-4 min-w-0 truncate text-xs leading-4"
 			>
 				{dates}
 			</div>{/snippet}</Hint
@@ -212,19 +211,40 @@
 	}
 	.card {
 		--control-row-height: 1.5rem;
+		--kanban-ink: var(--foreground);
+		--kanban-secondary: var(--muted-foreground);
+		--kanban-ready: var(--ready);
+		color: var(--kanban-ink);
+		border-color: var(--kanban-secondary);
 		box-sizing: border-box;
 		/* Reserve all four slots, three gaps, padding and borders on every card. */
 		height: calc(6.25rem + var(--control-row-height) + 2px);
 		grid-template-rows: var(--control-row-height) 2.5rem 1rem 1rem;
-		transition-property: border-color;
+		transition-property: border-color, color;
+	}
+	.card[data-dimmed='true'] {
+		--kanban-ink: color-mix(in oklab, var(--foreground) var(--kanban-mix), var(--background));
+		--kanban-secondary: color-mix(
+			in oklab,
+			var(--muted-foreground) var(--kanban-mix),
+			var(--background)
+		);
+		--kanban-ready: color-mix(in oklab, var(--ready) var(--kanban-mix), var(--background));
+	}
+	.card:has(:focus-visible) {
+		z-index: 15;
+	}
+	.secondary {
+		color: var(--kanban-secondary);
+		transition: color var(--kanban-paint-duration);
 	}
 	@media (pointer: coarse) {
 		.card {
 			--control-row-height: 2.75rem;
 		}
 	}
-	.status-icon {
-		transition-property: color;
+	.card :global(.ready-dot) {
+		transition: background-color var(--kanban-paint-duration);
 	}
 	/* The global reduced-motion rule keeps a 0.01 ms transition. Remove it here. */
 	@media (prefers-reduced-motion: reduce) {
@@ -235,7 +255,11 @@
 		}
 	}
 	@media (forced-colors: active) {
-		.card {
+		.card,
+		.card[data-dimmed='true'] {
+			--kanban-ink: CanvasText;
+			--kanban-secondary: CanvasText;
+			--kanban-ready: CanvasText;
 			border-color: CanvasText !important;
 		}
 		.status-icon {

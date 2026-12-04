@@ -85,6 +85,10 @@
 </div>
 
 <style>
+	.band-content {
+		/* Include the band border and the first row's card padding in the 2rem gap. */
+		padding-block-start: calc(1.75rem - 1px);
+	}
 	.band:empty {
 		display: none;
 	}
