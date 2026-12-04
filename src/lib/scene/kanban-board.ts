@@ -13,6 +13,8 @@ export const KANBAN_COLUMNS = ['blocked', 'todo', 'in_progress', 'done'] as cons
 export type KanbanEmptyKind = 'none' | 'no-tasks' | 'all-canceled';
 export interface KanbanCard {
 	id: string;
+	parentId?: string;
+	parentTitle?: string;
 	title: string;
 	status: TaskStatus;
 	column: BoardColumn;
@@ -48,18 +50,24 @@ function buildCard(
 		summary
 	};
 }
-export interface KanbanItem {
-	id: string;
-	title: string;
-	status: TaskStatus;
-	column: BoardColumn | null;
+export type KanbanCardRow = Record<BoardColumn, KanbanCard | null>;
+export interface KanbanBand {
 	parentId: string;
+	title: string;
+	rows: KanbanCardRow[];
 }
-export interface KanbanFamily {
-	parentId: string;
-	title: string;
-	total: number;
-	children: KanbanItem[];
+
+/** Align the nth card of each column. Keep missing slots empty. */
+function cardRows(cells: Record<BoardColumn, KanbanCard[]>): KanbanCardRow[] {
+	return Array.from(
+		{ length: Math.max(...KANBAN_COLUMNS.map((column) => cells[column].length)) },
+		(_, row) => ({
+			blocked: cells.blocked[row] ?? null,
+			todo: cells.todo[row] ?? null,
+			in_progress: cells.in_progress[row] ?? null,
+			done: cells.done[row] ?? null
+		})
+	);
 }
 export interface KanbanLane {
 	stageId: string;
@@ -68,7 +76,8 @@ export interface KanbanLane {
 	color: Stage['color'];
 	count: number;
 	cells: Record<BoardColumn, KanbanCard[]>;
-	families: KanbanFamily[];
+	rows: KanbanCardRow[];
+	bands: KanbanBand[];
 }
 export interface KanbanSwimlanes {
 	columns: { id: BoardColumn; count: number }[];
@@ -86,7 +95,8 @@ export function kanbanSwimlanes(plan: Plan, index: TaskIndex): KanbanSwimlanes {
 			color: stage.color,
 			count: 0,
 			cells: { blocked: [], todo: [], in_progress: [], done: [] },
-			families: []
+			rows: [],
+			bands: []
 		};
 		for (const task of index.stageTasks.get(stage.id) ?? []) {
 			const state = index.state.get(task.id)!;
@@ -97,23 +107,26 @@ export function kanbanSwimlanes(plan: Plan, index: TaskIndex): KanbanSwimlanes {
 			lane.cells[column].push(buildCard(task, state, column, stage, i + 1, summary));
 			lane.count++;
 			if (summary !== null) {
-				lane.families.push({
-					parentId: task.id,
-					title: task.title,
-					total: children.length,
-					children: children.map((child) => {
-						const childState = index.state.get(child.id)!;
-						return {
-							id: child.id,
-							title: child.title,
-							status: childState.eff.status,
-							column: boardColumn(childState),
-							parentId: task.id
-						};
-					})
-				});
+				const cells: Record<BoardColumn, KanbanCard[]> = {
+					blocked: [],
+					todo: [],
+					in_progress: [],
+					done: []
+				};
+				for (const child of children) {
+					const state = index.state.get(child.id)!;
+					// Canceled children remain canceled, but occupy Done in Kanban.
+					const column = boardColumn(state) ?? 'done';
+					cells[column].push({
+						...buildCard(child, state, column, stage, i + 1),
+						parentId: task.id,
+						parentTitle: task.title
+					});
+				}
+				lane.bands.push({ parentId: task.id, title: task.title, rows: cardRows(cells) });
 			}
 		}
+		lane.rows = cardRows(lane.cells);
 		return lane;
 	});
 	const columns = KANBAN_COLUMNS.map((id) => ({

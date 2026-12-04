@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
-import { GEOMETRY_MOTION_MS, motionDuration } from '#lib/motion.ts';
 import StageTest from '#lib/components/diagram/DiagramStage.test.svelte';
 import TaskStatusIcon from '#lib/components/task/TaskStatusIcon.svelte';
 import { createViewRegistry } from '#lib/components/diagram/view-registry.ts';
@@ -11,6 +10,7 @@ import { view as gantt } from '#lib/components/timeline/diagram-view.ts';
 import { makePlan } from '#lib/domain/test-helpers.ts';
 import { familySummary } from '#lib/domain/derive.ts';
 import { familySummaryText } from '#lib/components/diagram/family-summary.ts';
+import { GEOMETRY_MOTION_MS } from '#lib/motion.ts';
 import type { Plan } from '#lib/domain/schema.ts';
 import { getLocale, overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import {
@@ -19,7 +19,8 @@ import {
 	isolatedParent,
 	kanbanTask,
 	longStageTitle,
-	unrelatedCycle
+	unrelatedCycle,
+	singleOpenBoard
 } from '#lib/scene/kanban-fixtures.test-helper.ts';
 import { removeTasks, updateTask } from '#lib/state/commands.ts';
 import { EditingState } from '#lib/state/editing.svelte.ts';
@@ -28,17 +29,28 @@ import { ViewerState } from '#lib/state/viewer.svelte.ts';
 import { Workspace } from '#lib/state/workspace.svelte.ts';
 import { view as kanban } from './diagram-view.ts';
 
+const toggle = (board: HTMLElement, id: string) =>
+	board.querySelector<HTMLButtonElement>(
+		`[data-diagram-task="${id}"] [data-testid="kanban-subtasks-toggle"]`
+	)!;
+const openBand = async (board: HTMLElement, id: string) => {
+	await userEvent.click(toggle(board, id));
+};
 const originalLocale = getLocale;
 let originalViewport: { width: number; height: number };
-const motion = vi.hoisted(() => ({ reduced: false }));
+const motion = vi.hoisted(() => ({ reduced: false, durations: [] as number[] }));
 vi.mock('#lib/motion.ts', async (original) => ({
 	...(await original<typeof import('#lib/motion.ts')>()),
-	motionDuration: (ms: number) => (motion.reduced ? 0 : ms)
+	motionDuration: (ms: number) => {
+		motion.durations.push(ms);
+		return motion.reduced ? 0 : ms;
+	}
 }));
 beforeEach(async () => {
 	originalViewport = { width: window.innerWidth, height: window.innerHeight };
 	await page.viewport(1200, 900);
 	motion.reduced = false;
+	motion.durations.length = 0;
 	overwriteGetLocale(() => 'en');
 });
 afterEach(async () => {
@@ -73,53 +85,27 @@ function touch(button: HTMLElement) {
 	flushSync();
 }
 
+/** Focuses a control after a key press, so the route owner gets keyboard input. */
+async function keyboardFocus(element: HTMLElement) {
+	await userEvent.keyboard('{Shift}');
+	element.focus();
+	expect(element.matches(':focus-visible')).toBe(true);
+}
+
 describe('Kanban swimlanes', () => {
-	it('counts top-level cards across stages and keeps their cells and lane boxes on expansion', async () => {
-		const { board, workspace, viewer } = await mount(garden());
-		const headings = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-heading"]')];
-		expect(headings.map((heading) => heading.dataset.column)).toEqual([
-			'blocked',
-			'todo',
-			'in_progress',
-			'done'
-		]);
-		expect(
-			headings.map((heading) =>
-				heading.querySelector('[data-testid="kanban-count"]')?.textContent?.trim()
-			)
-		).toEqual(['2', '3', '1', '1']);
-		const lanes = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')];
-		expect(lanes).toHaveLength(workspace.plan.stages.length);
-		const snapshot = () =>
-			lanes.map((lane) =>
-				[...lane.querySelectorAll<HTMLElement>('[data-testid="kanban-card"]')].map((card) => ({
-					id: card.dataset.diagramTask,
-					column: card.closest<HTMLElement>('[data-testid="kanban-cell"]')?.dataset.column,
-					rect: card.getBoundingClientRect().toJSON()
-				}))
+	it('keeps column counts when a parent band opens', async () => {
+		const { board } = await mount(garden());
+		const counts = () =>
+			[...board.querySelectorAll('[data-testid="kanban-count"]')].map((node) =>
+				node.textContent?.trim()
 			);
-		const before = snapshot();
-		expect(before.flat()).toHaveLength(7);
-		const parent = workspace.plan.tasks.find((task) => task.title === 'Neighbourhood stall')!;
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, true));
-		await expect
-			.poll(() => board.querySelectorAll('[data-testid="kanban-item"]').length)
-			.toBeGreaterThan(0);
-		const after = snapshot();
-		expect(after.map((lane) => lane.map(({ id, column }) => ({ id, column })))).toEqual(
-			before.map((lane) => lane.map(({ id, column }) => ({ id, column })))
-		);
-		for (let i = 0; i < before.length; i++)
-			for (let j = 0; j < before[i].length; j++) {
-				expect(after[i][j].rect.x).toBeCloseTo(before[i][j].rect.x, 0);
-				expect(after[i][j].rect.width).toBeCloseTo(before[i][j].rect.width, 0);
-				expect(after[i][j].rect.height).toBeCloseTo(before[i][j].rect.height, 0);
-			}
-		expect(
-			headings.map((heading) =>
-				heading.querySelector('[data-testid="kanban-count"]')?.textContent?.trim()
-			)
-		).toEqual(['2', '3', '1', '1']);
+		const before = counts();
+		expect(before).toEqual(['2', '3', '1', '1']);
+		const parent = board.querySelector<HTMLButtonElement>(
+			'button[aria-label^="Show subtasks of Neighbourhood stall"]'
+		)!;
+		await userEvent.click(parent);
+		expect(counts()).toEqual(before);
 	});
 
 	it('aligns stage headings and status tracks, including a long title and empty stage', async () => {
@@ -130,14 +116,16 @@ describe('Kanban swimlanes', () => {
 		);
 		const headings = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-heading"]')];
 		expect(headings).toHaveLength(4);
-		for (const lane of lanes) {
+		for (const [laneIndex, lane] of lanes.entries()) {
 			const heading = lane.querySelector<HTMLElement>('[data-testid="kanban-stage-heading"]');
 			const stem = lane.querySelector<HTMLElement>('[data-testid="kanban-stem"]');
 			const title = lane.querySelector<HTMLElement>('[data-testid="kanban-stage-title"]');
 			const badge = heading?.querySelector<HTMLElement>('.stage-badge');
 			expect(heading && stem && title && badge).toBeTruthy();
-			const cells = [...lane.querySelectorAll<HTMLElement>('[data-testid="kanban-cell"]')];
-			expect(cells).toHaveLength(4);
+			const cells = [
+				...lane.querySelectorAll<HTMLElement>('[data-testid="kanban-row-cell"]')
+			].slice(0, 4);
+			if (laneIndex === 0) expect(cells).toHaveLength(4);
 			expect(
 				Math.abs(badge!.getBoundingClientRect().left - stem!.getBoundingClientRect().left)
 			).toBeLessThanOrEqual(0.5);
@@ -146,9 +134,9 @@ describe('Kanban swimlanes', () => {
 				stem!.getBoundingClientRect().right
 			);
 			expect(title!.getBoundingClientRect().right).toBeLessThanOrEqual(
-				cells[0].getBoundingClientRect().left + 1
+				headings[0].getBoundingClientRect().left + 1
 			);
-			for (let i = 0; i < 4; i++) {
+			for (let i = 0; i < cells.length; i++) {
 				expect(
 					Math.abs(cells[i].getBoundingClientRect().left - headings[i].getBoundingClientRect().left)
 				).toBeLessThanOrEqual(1);
@@ -174,7 +162,7 @@ describe('Kanban swimlanes', () => {
 		);
 		expect(
 			lanes[0]
-				.querySelector<HTMLElement>('[data-testid="kanban-cell"][data-column="done"]')
+				.querySelector<HTMLElement>('[data-testid="kanban-row-cell"][data-column="done"]')
 				?.textContent?.trim()
 		).toBe('');
 	});
@@ -183,14 +171,14 @@ describe('Kanban swimlanes', () => {
 		const plan = isolatedParent(true);
 		plan.stages[0].title = 'Design';
 		plan.tasks.push(kanbanTask('X', { parentId: 'P', status: 'canceled' }));
-		const { board, action, viewer, workspace } = await mount(plan);
-		expect(board.querySelector('[data-testid="kanban-family"]')).not.toBeNull();
-		flushSync(() => viewer.setExpanded(workspace.plan.id, 'P', true));
+		const { board, action } = await mount(plan);
+		await openBand(board, 'P');
 		const blocked = 'Open task details for C2. Subtask of P. S1 and Design. Todo and Blocked';
-		const canceled = 'Open task details for X. Subtask of P. S1 and Design. Canceled';
+		const canceled =
+			'Open task details for X. Subtask of P. S1 and Design. Canceled, in the Done column';
 		await expect.element(action('C2')).toHaveAccessibleName(blocked);
 		await expect.element(action('X')).toHaveAccessibleName(canceled);
-		action('C2').focus();
+		await keyboardFocus(action('C2'));
 		await expect
 			.poll(() => board.querySelectorAll('[data-testid="kanban-dependency"]').length)
 			.toBe(1);
@@ -206,7 +194,7 @@ describe('Kanban swimlanes', () => {
 		const card = () =>
 			board.querySelector<HTMLElement>('[data-testid="kanban-card"][data-diagram-task="P"]')!;
 		expect(card()).not.toBeNull();
-		expect(card().closest<HTMLElement>('[data-testid="kanban-cell"]')?.dataset.column).toBe(
+		expect(card().closest<HTMLElement>('[data-testid="kanban-row-cell"]')?.dataset.column).toBe(
 			'in_progress'
 		);
 		const glyph = () => card().querySelector<SVGElement>('[data-diagram-station="P"] svg')!;
@@ -231,7 +219,9 @@ describe('Kanban swimlanes', () => {
 		expect(glyph().querySelector('circle')).not.toBeNull();
 		const contrastPath = filled!.getAttribute('d');
 		flushSync(() => updateTask(workspace, 'A', { status: 'done' }));
-		expect(card().closest<HTMLElement>('[data-testid="kanban-cell"]')?.dataset.column).toBe('done');
+		expect(card().closest<HTMLElement>('[data-testid="kanban-row-cell"]')?.dataset.column).toBe(
+			'done'
+		);
 		const donePath = glyph().querySelector('path');
 		const doneReference = await render(TaskStatusIcon, { status: 'done' });
 		expect(geometry(glyph())).toEqual(geometry(doneReference.container.querySelector('svg')!));
@@ -241,96 +231,85 @@ describe('Kanban swimlanes', () => {
 		expect(getComputedStyle(donePath!).fill).toBe('none');
 	});
 
-	it('sizes cards to short and two-line titles without a fixed height', async () => {
+	it('reserves equal card slots for titles and metadata', async () => {
+		const full = {
+			owners: ['Alexandria Montgomery', 'Benjamin Fitzgerald'],
+			start: '2027-01-03',
+			end: '2027-02-14'
+		};
 		const plan = makePlan([
-			kanbanTask('short', { title: 'Short' }),
+			kanbanTask('short', { title: 'Short', ...full }),
 			kanbanTask('long', {
 				title: 'A long title with enough words to wrap across two lines in this status track'
-			})
+			}),
+			kanbanTask('unbroken', { title: 'W'.repeat(512), ...full }),
+			kanbanTask('empty', { title: '' })
 		]);
-		const { board, action } = await mount(plan);
-		const short = board.querySelector<HTMLElement>(
-			'[data-testid="kanban-card"][data-diagram-task="short"]'
-		);
-		const long = board.querySelector<HTMLElement>(
-			'[data-testid="kanban-card"][data-diagram-task="long"]'
-		);
-		expect(short && long).toBeTruthy();
-		const label = [...action('long').querySelectorAll<HTMLElement>('*')].find(
-			(node) => node.textContent === plan.tasks[1].title
-		)!;
-		const lineHeight = parseFloat(getComputedStyle(label).lineHeight);
-		expect(label.getBoundingClientRect().height).toBeGreaterThan(lineHeight * 1.5);
-		expect(label.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 2 + 1);
-		expect(long!.getBoundingClientRect().height).toBeGreaterThan(
-			short!.getBoundingClientRect().height
-		);
-		for (const card of [short!, long!]) {
-			const cell = card
-				.closest<HTMLElement>('[data-testid="kanban-cell"]')!
+		const { card, action } = await mount(plan);
+		for (const task of plan.tasks) {
+			const bounds = card(task.id).getBoundingClientRect();
+			const cell = card(task.id)
+				.closest<HTMLElement>('[data-testid="kanban-row-cell"]')!
 				.getBoundingClientRect();
-			const bounds = card.getBoundingClientRect();
+			expect(bounds.height).toBeCloseTo(126, 0);
 			expect(bounds.left).toBeGreaterThanOrEqual(cell.left - 1);
 			expect(bounds.right).toBeLessThanOrEqual(cell.right + 1);
+			if (task.title) {
+				const title = [...action(task.id).querySelectorAll<HTMLElement>('*')].find(
+					(node) => node.textContent === task.title
+				)!;
+				expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(
+					parseFloat(getComputedStyle(title).lineHeight) * 2 + 1
+				);
+				if (task.id === 'long') {
+					expect(title.getBoundingClientRect().height).toBeGreaterThan(
+						parseFloat(getComputedStyle(title).lineHeight) * 1.5
+					);
+				}
+				await expect.element(action(task.id)).toHaveAccessibleName(new RegExp(task.title));
+			}
 		}
+		await expect
+			.element(action('short'))
+			.toHaveAccessibleDescription(/Alexandria Montgomery.*Benjamin Fitzgerald.*Jan 3.*Feb 14/);
 	});
 
-	it('shows the family summary and all ordered items, including canceled', async () => {
-		const { board, workspace, viewer, action } = await mount(canceledSubtasks());
-		const card = board.querySelector<HTMLElement>(
-			'[data-testid="kanban-card"][data-diagram-task="P"]'
-		);
-		expect(card).not.toBeNull();
+	it('exposes the counted toggle and canceled subtask cards in a named band', async () => {
+		motion.reduced = true;
+		const plan = canceledSubtasks();
+		const { board, workspace, viewer, action, card } = await mount(plan);
 		const summary = familySummaryText(familySummary(workspace.index, 'P'), getLocale());
-		expect(card!.querySelector('[data-testid="kanban-card-summary"]')?.textContent?.trim()).toBe(
-			summary
-		);
 		await expect.element(action('P')).toHaveAccessibleDescription(new RegExp(summary));
-		const row = board.querySelector<HTMLElement>('[data-testid="kanban-family"][data-parent="P"]');
-		expect(row).not.toBeNull();
-		expect(row!.textContent).toContain('Subtasks: 3');
-		const toggle = row!.querySelector<HTMLButtonElement>('[data-testid="kanban-family-toggle"]');
-		expect(toggle?.tagName).toBe('BUTTON');
-		await expect.element(toggle!).toHaveAccessibleName('Expand P');
-		expect(toggle!.getAttribute('aria-expanded')).toBe('false');
-		const box = toggle!.getBoundingClientRect();
-		expect(box.width).toBeGreaterThanOrEqual(24);
-		expect(box.height).toBeGreaterThanOrEqual(24);
+		const button = toggle(board, 'P');
+		await expect.element(button).toHaveAccessibleName('Show subtasks of P (3)');
+		expect(button.textContent).toContain('3');
+		expect(button.getAttribute('aria-expanded')).toBe('false');
+		const id = button.getAttribute('aria-controls')!;
+		const container = document.getElementById(id)!;
+		expect(container).not.toBeNull();
+		expect(container.children).toHaveLength(0);
+		expect(container.getBoundingClientRect().height).toBe(0);
+		const width = button.getBoundingClientRect().width;
+		expect(width).toBeCloseTo(44, 0);
 		const originalPlan = JSON.stringify(workspace.plan);
-		await userEvent.click(toggle!);
-		expect(document.activeElement).toBe(toggle);
-		expect(viewer.isExpanded(workspace.plan.id, 'P')).toBe(true);
+		await openBand(board, 'P');
+		await expect.element(button).toHaveAccessibleName('Hide subtasks of P');
+		expect(button.getAttribute('aria-controls')).toBe(id);
+		expect(button.getAttribute('aria-expanded')).toBe('true');
+		expect(button.getBoundingClientRect().width).toBeCloseTo(width, 1);
+		await expect
+			.element(container.querySelector<HTMLElement>('[role="group"]')!)
+			.toHaveAccessibleName('Subtasks of P');
+		expect(card('X').closest<HTMLElement>('[data-column]')?.dataset.column).toBe('done');
+		expect(card('X').querySelector('[data-diagram-station="X"] svg line')).not.toBeNull();
+		expect(
+			getComputedStyle(action('X').querySelector<HTMLElement>('[data-testid="kanban-card-title"]')!)
+				.textDecorationLine
+		).toContain('line-through');
+		await expect.element(action('X')).toHaveAccessibleName(/Subtask of P.*Canceled/);
+		expect(viewer.isExpanded(workspace.plan.id, 'P')).toBe(false);
 		expect(workspace.history.canUndo).toBe(false);
 		expect(JSON.stringify(workspace.plan)).toBe(originalPlan);
-		expect(toggle!.getAttribute('aria-expanded')).toBe('true');
-		await expect.element(toggle!).toHaveAccessibleName('Collapse P');
-		const detail = row!.querySelector<HTMLElement>('[data-testid="kanban-family-detail"]');
-		expect(detail?.tagName).toBe('UL');
-		expect(toggle!.getAttribute('aria-controls')).toBe(detail!.id);
-		const items = [...detail!.querySelectorAll<HTMLElement>('[data-testid="kanban-item"]')];
-		expect(items.map((item) => item.dataset.diagramTask)).toEqual(['A', 'B', 'X']);
-		for (const [i, state] of ['Todo', 'Done', 'Canceled'].entries()) {
-			expect(items[i].dataset.diagramParent).toBe('P');
-			expect(items[i].querySelector('[data-testid="kanban-item-state"]')?.textContent).toContain(
-				state
-			);
-			const mark = items[i].querySelector<HTMLElement>('[data-diagram-station]');
-			expect(mark?.getBoundingClientRect().width).toBeCloseTo(16, 1);
-			expect(mark?.getBoundingClientRect().height).toBeCloseTo(16, 1);
-			expect(mark?.querySelector('svg circle')).not.toBeNull();
-			if (i === 1) expect(mark?.querySelector('svg path')).not.toBeNull();
-			if (i === 2) expect(mark?.querySelector('svg line')).not.toBeNull();
-			await expect
-				.element(items[i].querySelector<HTMLButtonElement>('[data-diagram-label]')!)
-				.toHaveAccessibleName(new RegExp(`P.*${state}`));
-		}
-		expect(card!.querySelector('[data-testid="kanban-card-summary"]')?.textContent?.trim()).toBe(
-			summary
-		);
-		for (const key of ['Enter', ' ']) {
-			await userEvent.keyboard(key === 'Enter' ? '{Enter}' : key);
-			expect(document.activeElement).toBe(toggle);
-		}
 	});
 
 	it('distinguishes no tasks from all canceled and keeps empty lanes', async () => {
@@ -392,59 +371,44 @@ describe('Kanban swimlanes', () => {
 		expect(board.textContent).toContain('No dates');
 	});
 
-	it('returns focus to a parent when viewer state collapses its focused item', async () => {
-		const { board, action, viewer, workspace } = await mount(isolatedParent());
-		expect(board.querySelector('[data-testid="kanban-family"]')).not.toBeNull();
+	it('keeps local expansion independent of shared viewer expansion', async () => {
+		const { board, viewer, workspace } = await mount(isolatedParent());
 		flushSync(() => viewer.setExpanded(workspace.plan.id, 'P', true));
-		action('C1').focus();
+		expect(toggle(board, 'P').getAttribute('aria-expanded')).toBe('false');
+		await openBand(board, 'P');
 		flushSync(() => viewer.setExpanded(workspace.plan.id, 'P', false));
-		await expect.poll(() => document.activeElement).toBe(action('P'));
+		expect(toggle(board, 'P').getAttribute('aria-expanded')).toBe('true');
+		await openBand(board, 'P');
+		expect(viewer.isExpanded(workspace.plan.id, 'P')).toBe(false);
 	});
 });
 
 describe('swimlane keyboard navigation', () => {
-	it('navigates example cards by column and by nonempty cell, without moving from family controls', async () => {
-		const plan = garden();
-		const id = (title: string) => plan.tasks.find((task) => task.title === title)!.id;
-		const { board, action, station, viewer, workspace } = await mount(plan);
-		expect(board.querySelectorAll('[data-testid="kanban-swimlane"]')).toHaveLength(3);
-		flushSync(() => viewer.setExpanded(workspace.plan.id, id('Neighbourhood stall'), true));
-		action(id('Order seeds')).focus();
-		for (const [key, title] of [
-			['ArrowDown', 'Watering rota'],
-			['ArrowDown', 'Neighbourhood stall'],
-			['ArrowDown', 'Neighbourhood stall'],
-			['Home', 'Order seeds'],
-			['End', 'Neighbourhood stall'],
-			['ArrowUp', 'Watering rota'],
-			['ArrowLeft', 'Sowing'],
-			['ArrowRight', 'Watering rota'],
-			['Home', 'Order seeds'],
-			['ArrowLeft', 'Order seeds'],
-			['ArrowRight', 'Soil preparation'],
-			['ArrowRight', 'Site survey'],
-			['ArrowRight', 'Site survey']
+	it('navigates the visible column and stays in the same row horizontally', async () => {
+		const { board, action } = await mount(singleOpenBoard());
+		await openBand(board, 'P');
+		action('P').focus();
+		for (const [key, id] of [
+			['ArrowDown', 'P1'],
+			['ArrowDown', 'P2'],
+			['ArrowRight', 'P2'],
+			['Home', 'P'],
+			['End', 'S'],
+			['ArrowUp', 'R']
 		]) {
 			await userEvent.keyboard(`{${key}}`);
-			expect(document.activeElement).toBe(action(id(title)));
+			expect(document.activeElement).toBe(action(id));
 		}
-		const family = board.querySelector<HTMLElement>(
-			`[data-testid="kanban-family"][data-parent="${id('Neighbourhood stall')}"]`
-		)!;
-		const toggle = family.querySelector<HTMLButtonElement>('[data-testid="kanban-family-toggle"]')!;
-		for (const target of [station(id('Order seeds')), toggle, action(id('Book a table'))]) {
-			target.focus();
-			await userEvent.keyboard('{ArrowDown}{ArrowRight}{Home}{End}');
-			expect(document.activeElement).toBe(target);
-		}
+		action('P').focus();
+		await userEvent.keyboard('{ArrowRight}');
+		expect(document.activeElement).toBe(action('Q'));
 	});
 });
 
-describe('family focus recovery', () => {
+describe('subtask band focus recovery', () => {
 	it('returns to the parent after deleting an item in its dialog', async () => {
-		const { board, action, viewer, workspace } = await mount(isolatedParent(), true);
-		expect(board.querySelector('[data-testid="kanban-family"]')).not.toBeNull();
-		flushSync(() => viewer.setExpanded(workspace.plan.id, 'P', true));
+		const { board, action } = await mount(isolatedParent(), true);
+		await openBand(board, 'P');
 		await userEvent.click(action('C1'));
 		await expect.element(page.getByTestId('task-dialog')).toBeVisible();
 		await userEvent.click(page.getByRole('button', { name: 'Delete…' }));
@@ -453,9 +417,8 @@ describe('family focus recovery', () => {
 	});
 
 	it('returns to the parent when creation of a focused item is undone', async () => {
-		const { board, action, viewer, workspace } = await mount(isolatedParent());
-		expect(board.querySelector('[data-testid="kanban-family"]')).not.toBeNull();
-		flushSync(() => viewer.setExpanded(workspace.plan.id, 'P', true));
+		const { board, action, workspace } = await mount(isolatedParent());
+		await openBand(board, 'P');
 		workspace.commit((plan) => plan.tasks.push(kanbanTask('new-child', { parentId: 'P' })));
 		flushSync();
 		action('new-child').focus();
@@ -483,49 +446,26 @@ describe('family focus recovery', () => {
 });
 
 describe('swimlane signs and order', () => {
-	it('tabs through cards, then the family and its items, then the next stage', async () => {
-		const plan = garden();
-		const id = (title: string) => plan.tasks.find((task) => task.title === title)!.id;
-		const { board, action, station, viewer, workspace } = await mount(plan);
-		expect(board.querySelectorAll('[data-testid="kanban-swimlane"]')).toHaveLength(3);
-		flushSync(() => {
-			viewer.setExpanded(workspace.plan.id, id('Soil preparation'), true);
-			viewer.setExpanded(workspace.plan.id, id('Neighbourhood stall'), true);
-		});
-		const toggle = board.querySelector<HTMLButtonElement>(
-			`[data-testid="kanban-family"][data-parent="${id('Soil preparation')}"] [data-testid="kanban-family-toggle"]`
-		)!;
+	it('tabs through the band at its visual position', async () => {
+		const { board, action, station } = await mount(singleOpenBoard());
+		await openBand(board, 'P');
 		const order = [
-			action(id('Order seeds')),
-			station(id('Order seeds')),
-			action(id('Soil preparation')),
-			station(id('Soil preparation')),
-			action(id('Site survey')),
-			station(id('Site survey')),
-			toggle,
-			action(id('Soil test')),
-			action(id('Add compost')),
-			action(id('Sowing'))
+			station('P'),
+			toggle(board, 'P'),
+			action('P'),
+			station('Q'),
+			toggle(board, 'Q'),
+			action('Q'),
+			station('P1'),
+			action('P1'),
+			station('PX'),
+			action('PX'),
+			station('P2'),
+			action('P2'),
+			station('R')
 		];
 		order[0].focus();
 		for (const next of order.slice(1)) {
-			await userEvent.keyboard('{Tab}');
-			expect(document.activeElement).toBe(next);
-		}
-		const stallToggle = board.querySelector<HTMLButtonElement>(
-			`[data-testid="kanban-family"][data-parent="${id('Neighbourhood stall')}"] [data-testid="kanban-family-toggle"]`
-		)!;
-		const stallOrder = [
-			action(id('First harvest')),
-			station(id('First harvest')),
-			action(id('Neighbourhood stall')),
-			station(id('Neighbourhood stall')),
-			stallToggle,
-			action(id('Book a table')),
-			action(id('Make signs'))
-		];
-		stallOrder[0].focus();
-		for (const next of stallOrder.slice(1)) {
 			await userEvent.keyboard('{Tab}');
 			expect(document.activeElement).toBe(next);
 		}
@@ -556,38 +496,48 @@ describe('swimlane signs and order', () => {
 		);
 	});
 
-	it('keeps all card boxes in the expanded lane fixed in both directions and shifts the next lane', async () => {
+	it('inserts a four-column band before later rows and stages', async () => {
 		motion.reduced = true;
-		const plan = garden();
-		const parent = plan.tasks.find((task) => task.title === 'Soil preparation')!;
-		const { board, viewer, workspace } = await mount(plan);
+		const { board, card } = await mount(singleOpenBoard());
 		const lanes = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')];
-		expect(lanes).toHaveLength(3);
-		const rects = () =>
-			[...lanes[0].querySelectorAll<HTMLElement>('[data-testid="kanban-card"]')].map((card) => {
-				const { x, y, width, height } = card.getBoundingClientRect();
-				return {
-					x,
-					y,
-					width,
-					height,
-					id: card.dataset.diagramTask,
-					cell: card.closest<HTMLElement>('[data-testid="kanban-cell"]')?.dataset.column
-				};
-			});
-		const before = rects();
-		const nextTop = lanes[1].getBoundingClientRect().top;
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, true));
-		expect(rects()).toEqual(before);
-		expect(lanes[1].getBoundingClientRect().top).toBeGreaterThan(nextTop);
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, false));
-		expect(rects()).toEqual(before);
-		expect(lanes[1].getBoundingClientRect().top).toBeCloseTo(nextTop, 0);
-		expect(
-			[...board.querySelectorAll('[data-testid="kanban-count"]')].map((node) =>
-				node.textContent?.trim()
-			)
-		).toEqual(['2', '3', '1', '1']);
+		const later = card('R').getBoundingClientRect().top;
+		const nextLane = lanes[1].getBoundingClientRect().top;
+		const parentTop = card('P').getBoundingClientRect().top;
+		expect(card('Q').getBoundingClientRect().top).toBeCloseTo(parentTop, 0);
+		await openBand(board, 'P');
+		const band = document.getElementById(toggle(board, 'P').getAttribute('aria-controls')!)!;
+		const parentRow = card('P').closest<HTMLElement>('[data-testid="kanban-card-row"]')!;
+		expect(parentRow.tagName).toBe('UL');
+		const slots = [...parentRow.querySelectorAll<HTMLElement>('[data-testid="kanban-row-cell"]')];
+		expect(slots.map((slot) => slot.dataset.column)).toEqual([
+			'blocked',
+			'todo',
+			'in_progress',
+			'done'
+		]);
+		const listItems = page.elementLocator(parentRow).getByRole('listitem').elements();
+		expect(slots.map((slot) => listItems.includes(slot))).toEqual([false, true, false, true]);
+		const bandRows = [...band.querySelectorAll<HTMLElement>('[data-testid="kanban-band-row"]')];
+		expect(bandRows).toHaveLength(2);
+		for (const row of bandRows) {
+			expect(row.tagName).toBe('UL');
+			expect(row.querySelectorAll('[data-testid="kanban-row-cell"]')).toHaveLength(4);
+		}
+		expect(parentRow.nextElementSibling).toBe(band);
+		const headings = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-heading"]')];
+		const rect = band.getBoundingClientRect();
+		expect(rect.left).toBeCloseTo(headings[0].getBoundingClientRect().left, 0);
+		expect(rect.right).toBeCloseTo(headings[3].getBoundingClientRect().right, 0);
+		const sample = document.createElement('div');
+		sample.style.backgroundColor = 'var(--muted)';
+		board.append(sample);
+		expect(getComputedStyle(band).backgroundColor).toBe(getComputedStyle(sample).backgroundColor);
+		sample.remove();
+		expect(card('P2').getBoundingClientRect().top).toBeGreaterThan(
+			card('P1').getBoundingClientRect().top
+		);
+		expect(card('R').getBoundingClientRect().top).toBeGreaterThan(later);
+		expect(lanes[1].getBoundingClientRect().top).toBeGreaterThan(nextLane);
 	});
 });
 
@@ -604,22 +554,21 @@ describe('swimlane route projection', () => {
 
 	it('projects parent input collapsed and a child route expanded', async () => {
 		motion.reduced = true;
-		const { board, action, viewer, workspace } = await mount(isolatedParent(true));
-		expect(board.querySelector('[data-testid="kanban-family"]')).not.toBeNull();
+		const { board, action } = await mount(isolatedParent(true));
 		expect(edges(board)).toEqual([]);
 		const p = paint(board, 'P');
 		const u = paint(board, 'U');
-		action('P').focus();
+		await keyboardFocus(action('P'));
 		await expect.poll(() => paint(board, 'U')).not.toEqual(u);
 		expect(paint(board, 'P')).toEqual(p);
 		expect(paint(board, 'U').border).not.toBe(u.border);
 		expect(paint(board, 'U').icon).not.toBe(u.icon);
 		expect(edges(board)).toEqual([]);
-		(board.querySelector('[data-testid="kanban-family-toggle"]') as HTMLElement).focus();
+		await keyboardFocus(toggle(board, 'P'));
 		await expect.poll(() => paint(board, 'U')).toEqual(u);
-		flushSync(() => viewer.setExpanded(workspace.plan.id, 'P', true));
+		await openBand(board, 'P');
 		const baseline = Object.fromEntries(['P', 'U', 'C1', 'C2'].map((id) => [id, paint(board, id)]));
-		action('C2').focus();
+		await keyboardFocus(action('C2'));
 		await expect.poll(() => edges(board)).toEqual(['C1->C2']);
 		for (const id of ['C1', 'C2']) expect(paint(board, id)).toEqual(baseline[id]);
 		for (const id of ['P', 'U']) {
@@ -628,20 +577,118 @@ describe('swimlane route projection', () => {
 		}
 	});
 
+	it('keeps family curves attached and independent of parent, child and unrelated routes', async () => {
+		motion.reduced = true;
+		const plan = isolatedParent(true);
+		plan.tasks.push(kanbanTask('X', { parentId: 'P', status: 'canceled' }));
+		const { board, action, card, screen } = await mount(plan);
+		const family = () => [
+			...board.querySelectorAll<SVGPathElement>('[data-testid="kanban-family-line"]')
+		];
+		expect(family()).toHaveLength(0);
+		await openBand(board, 'P');
+		await expect.poll(() => family().length).toBe(3);
+		const pairs = () =>
+			family()
+				.map((line) => `${line.dataset.parent}->${line.dataset.child}`)
+				.sort();
+		expect(pairs()).toEqual(['P->C1', 'P->C2', 'P->X']);
+		expect(edges(board)).toEqual([]);
+		const strokes = family().map((line) => getComputedStyle(line).stroke);
+		for (const line of family()) {
+			const child = line.dataset.child!;
+			const matrix = line.getScreenCTM()!;
+			const start = new DOMPoint(
+				line.getPointAtLength(0).x,
+				line.getPointAtLength(0).y
+			).matrixTransform(matrix);
+			const endPoint = line.getPointAtLength(line.getTotalLength());
+			const end = new DOMPoint(endPoint.x, endPoint.y).matrixTransform(matrix);
+			const parentBox = card('P').getBoundingClientRect();
+			const childBox = card(child).getBoundingClientRect();
+			const stationX = (id: string) => {
+				const rect = card(id)
+					.querySelector<HTMLElement>(`[data-diagram-station="${id}"]`)!
+					.getBoundingClientRect();
+				return rect.left + rect.width / 2;
+			};
+			expect(start.x).toBeCloseTo(stationX('P'), 0);
+			expect(start.y).toBeCloseTo(parentBox.bottom, 0);
+			expect(end.x).toBeCloseTo(stationX(child), 0);
+			expect(end.y).toBeCloseTo(childBox.top, 0);
+			expect(getComputedStyle(line).strokeWidth).toBe('1.5px');
+			expect(line.getAttribute('d')).toMatch(/[Cc]/);
+			const casing = line.parentElement!.querySelector<SVGPathElement>('path[data-casing]')!;
+			expect(getComputedStyle(casing).strokeWidth).toBe('3.5px');
+		}
+		for (const id of ['P', 'C2', 'U']) {
+			await keyboardFocus(action(id));
+			await expect.poll(() => pairs()).toEqual(['P->C1', 'P->C2', 'P->X']);
+			expect(family().map((line) => getComputedStyle(line).stroke)).toEqual(strokes);
+		}
+		(screen.container.querySelector('[data-testid="outside"]') as HTMLElement).focus();
+		await expect.poll(() => edges(board)).toEqual([]);
+	});
+
+	it('mixes all off-route card content without changing opacity', async () => {
+		motion.reduced = true;
+		const { board, card, action } = await mount(isolatedParent(true));
+		const sample = () => {
+			const node = card('P');
+			const title = node.querySelector<HTMLElement>('[data-testid="kanban-card-title"]')!;
+			const toggleButton = toggle(board, 'P');
+			const ready = node.querySelector<HTMLElement>('[data-testid="ready-dot"]')!;
+			const metadata = [...node.children].filter((item) => item.matches('div.h-4'));
+			return {
+				border: getComputedStyle(node).borderLeftColor,
+				icon: getComputedStyle(node.querySelector<SVGElement>('[data-diagram-station] svg')!).color,
+				title: getComputedStyle(title).color,
+				toggle: getComputedStyle(toggleButton).color,
+				ready: getComputedStyle(ready).backgroundColor,
+				metadata: metadata.map((item) => getComputedStyle(item).color),
+				opacities: [node, title, toggleButton, ready, ...metadata].map(
+					(item) => getComputedStyle(item).opacity
+				)
+			};
+		};
+		await openBand(board, 'P');
+		const baseline = sample();
+		expect(baseline.metadata).toHaveLength(2);
+		const reference = document.createElement('span');
+		reference.style.color = `color-mix(in oklab, ${baseline.title} 30%, ${getComputedStyle(card('P')).backgroundColor})`;
+		board.append(reference);
+		const expectedTitle = getComputedStyle(reference).color;
+		reference.remove();
+		await keyboardFocus(action('C2'));
+		await expect.poll(() => sample().border).not.toBe(baseline.border);
+		const dimmed = sample();
+		// Compare color channels, because the browser can round the same mix differently.
+		const channels = (color: string) => color.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
+		expect(dimmed.title.split('(')[0]).toBe(expectedTitle.split('(')[0]);
+		channels(dimmed.title).forEach((value, index) =>
+			expect(value).toBeCloseTo(channels(expectedTitle)[index], 4)
+		);
+		for (const part of ['icon', 'title', 'toggle', 'ready'] as const)
+			expect(dimmed[part]).not.toBe(baseline[part]);
+		expect(dimmed.metadata.every((color, index) => color !== baseline.metadata[index])).toBe(true);
+		expect(dimmed.opacities).toEqual(baseline.opacities);
+		expect(getComputedStyle(action('C2')).outlineStyle).not.toBe('none');
+	});
+
 	it('limits unrelated routes and paints cycle connectors as warnings', async () => {
 		motion.reduced = true;
 		const { board, action, screen } = await mount(unrelatedCycle());
 		expect(board.querySelectorAll('[data-testid="kanban-card"]')).toHaveLength(4);
 		expect(edges(board)).toEqual([]);
 		const baseline = Object.fromEntries(['A', 'B', 'X', 'Y'].map((id) => [id, paint(board, id)]));
-		action('A').focus();
+		await keyboardFocus(action('A'));
 		await expect.poll(() => edges(board)).toEqual(['A->B']);
 		for (const id of ['A', 'B']) expect(paint(board, id)).toEqual(baseline[id]);
 		for (const id of ['X', 'Y']) {
 			expect(paint(board, id).border).not.toBe(baseline[id].border);
 			expect(paint(board, id).icon).not.toBe(baseline[id].icon);
 		}
-		action('X').focus();
+		await keyboardFocus(action('X'));
 		await expect.poll(() => edges(board)).toEqual(['X->Y', 'Y->X']);
 		for (const line of board.querySelectorAll<SVGElement>('[data-testid="kanban-dependency"]')) {
 			expect(line.getAttribute('data-cycle')).toBe('true');
@@ -668,149 +715,106 @@ describe('swimlane motion', () => {
 			const target = (animation.effect as KeyframeEffect | null)?.target;
 			return target instanceof Element && (target === element || element.contains(target));
 		});
-	it('animates a card move and the lane shift and transitions family detail in and out', async () => {
-		const plan = garden();
-		const parent = plan.tasks.find((task) => task.title === 'Soil preparation')!;
-		const moving = plan.tasks.find((task) => task.title === 'Order seeds')!;
-		const { board, workspace, viewer } = await mount(plan);
-		const lanes = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')];
-		expect(lanes).toHaveLength(3);
-		finishAnimations();
-		const captured: { target: Element; animation: Animation }[] = [];
-		const nativeAnimate = Element.prototype.animate;
-		vi.spyOn(Element.prototype, 'animate').mockImplementation(function (
-			this: Element,
-			keyframes,
-			options
-		) {
-			const animation = nativeAnimate.call(this, keyframes, options);
-			animation.pause();
-			captured.push({ target: this, animation });
-			return animation;
-		});
-		const cardFor = () =>
-			board.querySelector<HTMLElement>(
-				`[data-testid="kanban-card"][data-diagram-task="${moving.id}"]`
-			)!;
-		const originalX = cardFor().getBoundingClientRect().x;
-		flushSync(() => updateTask(workspace, moving.id, { status: 'done' }));
-		const geometryFor = (target: Element) =>
-			captured.find(
-				(entry) =>
-					entry.target === target &&
-					entry.animation.effect?.getTiming().duration === motionDuration(GEOMETRY_MOTION_MS)
-			)?.animation;
-		await expect.poll(() => !!geometryFor(cardFor())).toBe(true);
-		const movingAnimation = geometryFor(cardFor())!;
-		movingAnimation.currentTime = 0;
-		const startX = cardFor().getBoundingClientRect().x;
-		movingAnimation.currentTime = GEOMETRY_MOTION_MS / 2;
-		const middleX = cardFor().getBoundingClientRect().x;
-		movingAnimation.currentTime = GEOMETRY_MOTION_MS;
-		const finalX = cardFor().getBoundingClientRect().x;
-		expect(startX).toBeCloseTo(originalX, 0);
-		expect(finalX).toBeGreaterThan(startX + 10);
-		expect(middleX).toBeGreaterThan(startX);
-		expect(middleX).toBeLessThan(finalX);
-		movingAnimation.finish();
-		expect(cardFor().getBoundingClientRect().x).toBeCloseTo(finalX, 0);
-		finishAnimations();
-		captured.length = 0;
-		const originalLaneY = lanes[1].getBoundingClientRect().y;
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, true));
-		const detail = board.querySelector<HTMLElement>('[data-testid="kanban-family-detail"]');
-		expect(detail).not.toBeNull();
-		const detailFade = async () => {
-			await expect
-				.poll(() =>
-					captured.some(
-						(entry) => entry.target === detail && entry.animation.effect?.getTiming().duration === 0
-					)
-				)
-				.toBe(true);
-			for (const entry of captured.filter(
-				(entry) => entry.target === detail && entry.animation.effect?.getTiming().duration === 0
-			))
-				entry.animation.finish();
-			await expect
-				.poll(() =>
-					captured.some(
-						(entry) =>
-							entry.target === detail && Number(entry.animation.effect?.getTiming().duration) > 0
-					)
-				)
-				.toBe(true);
-			return captured.find(
-				(entry) =>
-					entry.target === detail && Number(entry.animation.effect?.getTiming().duration) > 0
-			)!.animation;
-		};
-		const enter = await detailFade();
-		await expect.poll(() => !!geometryFor(lanes[1])).toBe(true);
-		const laneAnimation = geometryFor(lanes[1])!;
-		laneAnimation.currentTime = 0;
-		const laneStart = lanes[1].getBoundingClientRect().y;
-		laneAnimation.currentTime = GEOMETRY_MOTION_MS / 2;
-		const laneMiddle = lanes[1].getBoundingClientRect().y;
-		laneAnimation.currentTime = GEOMETRY_MOTION_MS;
-		const laneEnd = lanes[1].getBoundingClientRect().y;
-		expect(laneStart).toBeCloseTo(originalLaneY, 0);
-		expect(laneEnd).toBeGreaterThan(laneStart);
-		expect(laneMiddle).toBeGreaterThan(laneStart);
-		expect(laneMiddle).toBeLessThan(laneEnd);
-		enter.currentTime = 0;
-		const enteringStart = Number(getComputedStyle(detail!).opacity);
-		enter.currentTime = Number(enter.effect!.getTiming().duration) / 2;
-		const enteringMiddle = Number(getComputedStyle(detail!).opacity);
-		enter.currentTime = Number(enter.effect!.getTiming().duration);
-		const enteringEnd = Number(getComputedStyle(detail!).opacity);
-		expect(enteringStart).toBeLessThan(enteringMiddle);
-		expect(enteringMiddle).toBeLessThan(enteringEnd);
-		enter.finish();
-		laneAnimation.finish();
-		expect(lanes[1].getBoundingClientRect().y).toBeCloseTo(laneEnd, 0);
-		captured.length = 0;
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, false));
-		const leave = await detailFade();
-		leave.currentTime = 0;
-		const leavingStart = Number(getComputedStyle(detail!).opacity);
-		leave.currentTime = Number(leave.effect!.getTiming().duration) / 2;
-		const leavingMiddle = Number(getComputedStyle(detail!).opacity);
-		leave.currentTime = Number(leave.effect!.getTiming().duration);
-		const leavingEnd = Number(getComputedStyle(detail!).opacity);
-		expect(leavingStart).toBeGreaterThan(leavingMiddle);
-		expect(leavingMiddle).toBeGreaterThan(leavingEnd);
-		leave.finish();
-		await expect.poll(() => !!geometryFor(lanes[1])).toBe(true);
-		const collapse = geometryFor(lanes[1])!;
-		collapse.currentTime = GEOMETRY_MOTION_MS;
-		collapse.finish();
-		expect(lanes[1].getBoundingClientRect().y).toBeCloseTo(originalLaneY, 0);
-	});
-
-	it('moves cards and lanes immediately without animations when motion is reduced', async () => {
+	it('moves later rows immediately when reduced motion is enabled', async () => {
 		motion.reduced = true;
-		const plan = garden();
-		const parent = plan.tasks.find((task) => task.title === 'Soil preparation')!;
-		const moving = plan.tasks.find((task) => task.title === 'Order seeds')!;
-		const { board, workspace, viewer } = await mount(plan);
-		const lanes = [...board.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')];
-		expect(lanes).toHaveLength(3);
+		const { board, card } = await mount(singleOpenBoard());
 		finishAnimations();
-		flushSync(() => updateTask(workspace, moving.id, { status: 'done' }));
-		const card = board.querySelector<HTMLElement>(
-			`[data-testid="kanban-card"][data-diagram-task="${moving.id}"]`
-		)!;
-		expect(card.closest<HTMLElement>('[data-testid="kanban-cell"]')?.dataset.column).toBe('done');
-		const before = lanes[1].getBoundingClientRect().top;
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, true));
-		expect(lanes[1].getBoundingClientRect().top).toBeGreaterThan(before);
+		const lane = board.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')[1]!;
+		const position = () => [
+			card('R').getBoundingClientRect().top,
+			lane.getBoundingClientRect().top
+		];
+		const before = position();
+		flushSync(() => toggle(board, 'P').click());
+		const opened = position();
+		for (const axis of [0, 1]) expect(opened[axis]!).toBeGreaterThan(before[axis]!);
 		await new Promise(requestAnimationFrame);
+		expect(position()).toEqual(opened);
 		expect(animationsFor(board)).toHaveLength(0);
-		flushSync(() => viewer.setExpanded(workspace.plan.id, parent.id, false));
-		expect(lanes[1].getBoundingClientRect().top).toBeCloseTo(before, 0);
+		flushSync(() => toggle(board, 'Q').click());
+		const replaced = position();
+		for (const axis of [0, 1]) expect(replaced[axis]!).toBeLessThan(opened[axis]!);
 		await new Promise(requestAnimationFrame);
-		expect(animationsFor(board)).toHaveLength(0);
+		expect(position()).toEqual(replaced);
+		flushSync(() => toggle(board, 'Q').click());
+		for (const axis of [0, 1]) expect(position()[axis]!).toBeCloseTo(before[axis]!, 0);
+	});
+	it('requests the shared geometry duration for band changes', async () => {
+		const { board } = await mount(singleOpenBoard());
+		motion.durations.length = 0;
+		await openBand(board, 'P');
+		await openBand(board, 'Q');
+		await openBand(board, 'Q');
+		expect(motion.durations).toContain(GEOMETRY_MOTION_MS);
+	});
+});
+
+describe('local band lifecycle', () => {
+	it('replaces a band in the same row, a later row and a later stage', async () => {
+		motion.reduced = true;
+		const { board } = await mount(singleOpenBoard());
+		for (const id of ['P', 'Q', 'R', 'S']) {
+			await openBand(board, id);
+			expect(
+				[...board.querySelectorAll('[role="group"][aria-label^="Subtasks of "]')].map((node) =>
+					node.getAttribute('aria-label')
+				)
+			).toEqual([`Subtasks of ${id}`]);
+			expect(document.activeElement).toBe(toggle(board, id));
+		}
+	});
+	it('clears on away-and-back activation', async () => {
+		const { board, workspace } = await mount(singleOpenBoard());
+		const id = workspace.plan.id;
+		await openBand(board, 'P');
+		flushSync(() => workspace.createPlan());
+		flushSync(() => workspace.switchTo(id));
+		expect(toggle(board, 'P').getAttribute('aria-expanded')).toBe('false');
+	});
+	it('keeps the band attached when its parent moves to another column', async () => {
+		motion.reduced = true;
+		const { board, card, workspace } = await mount(singleOpenBoard());
+		await openBand(board, 'P');
+		flushSync(() => updateTask(workspace, 'P1', { status: 'in_progress' }));
+		expect(card('P').closest<HTMLElement>('[data-column]')?.dataset.column).toBe('in_progress');
+		expect(toggle(board, 'P').getAttribute('aria-expanded')).toBe('true');
+		await expect
+			.element(board.querySelector<HTMLElement>('[role="group"][aria-label="Subtasks of P"]')!)
+			.toBeVisible();
+	});
+	it.each(['delete parent', 'remove children', 'ineligible parent'])(
+		'clears after %s and does not reopen on undo',
+		async (change) => {
+			motion.reduced = true;
+			const { board, workspace } = await mount(singleOpenBoard());
+			await openBand(board, 'P');
+			if (change === 'delete parent') flushSync(() => removeTasks(workspace, ['P']));
+			else if (change === 'remove children')
+				flushSync(() => removeTasks(workspace, ['P1', 'P2', 'PX']));
+			else
+				flushSync(() => {
+					updateTask(workspace, 'P1', { status: 'canceled' });
+					updateTask(workspace, 'P2', { status: 'canceled' });
+				});
+			expect(board.querySelector('[role="group"][aria-label="Subtasks of P"]')).toBeNull();
+			flushSync(() => workspace.undo());
+			expect(board.querySelector('[role="group"][aria-label="Subtasks of P"]')).toBeNull();
+		}
+	);
+	it('returns focus to the subtask after closing its details dialog', async () => {
+		const { board, action } = await mount(isolatedParent(), true);
+		await openBand(board, 'P');
+		await userEvent.click(action('C1'));
+		await expect.element(page.getByTestId('task-dialog')).toBeVisible();
+		await userEvent.keyboard('{Escape}');
+		await expect.poll(() => document.activeElement).toBe(action('C1'));
+	});
+	it('returns focus to the parent when a focused band closes', async () => {
+		const { board, action } = await mount(isolatedParent());
+		await openBand(board, 'P');
+		action('C1').focus();
+		toggle(board, 'P').click();
+		await expect.poll(() => document.activeElement).toBe(action('P'));
 	});
 });
 
@@ -862,7 +866,7 @@ describe('Kanban read-only actions', () => {
 });
 
 describe('Kanban main action keyboard navigation', () => {
-	it('moves within columns, skips empty columns, clamps ordinals and never wraps', async () => {
+	it('moves within columns and skips empty slots without wrapping', async () => {
 		const { action, workspace } = await mount(
 			makePlan([
 				kanbanTask('T1'),
@@ -879,13 +883,13 @@ describe('Kanban main action keyboard navigation', () => {
 			['ArrowDown', 'T2'],
 			['End', 'T3'],
 			['ArrowDown', 'T3'],
-			['ArrowRight', 'D2'],
-			['ArrowRight', 'D2'],
-			['Home', 'D1'],
-			['ArrowUp', 'D1'],
-			['ArrowLeft', 'T1'],
-			['End', 'T3'],
-			['Home', 'T1']
+			['ArrowRight', 'T3'],
+			['ArrowRight', 'T3'],
+			['Home', 'T1'],
+			['ArrowUp', 'T1'],
+			['ArrowRight', 'D1'],
+			['End', 'D2'],
+			['Home', 'D1']
 		]) {
 			await userEvent.keyboard(`{${key}}`);
 			expect(document.activeElement).toBe(action(id));

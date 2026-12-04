@@ -24,7 +24,8 @@ import {
 	ganttRow,
 	expectStationStatus,
 	setTaskStatus,
-	row
+	row,
+	waitForOfflineReady
 } from './helpers.ts';
 
 test.describe('PWA', () => {
@@ -56,11 +57,7 @@ test.describe('PWA', () => {
 	test('the app loads offline after the first visit', async ({ page, context }) => {
 		await openExample(page);
 		await page.getByTestId('gantt-pin').click();
-		await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-		// The worker takes control of the page after it activates.
-		await expect
-			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-			.toBe(true);
+		await waitForOfflineReady(page);
 		await context.setOffline(true);
 		await page.reload();
 		await expect(page.getByTestId('plan-heading')).toContainText('Community Garden');
@@ -95,13 +92,14 @@ test.describe('PWA', () => {
 		context
 	}) => {
 		await openExample(page);
-		await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-		await expect
-			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-			.toBe(true);
+		await waitForOfflineReady(page);
+		await chooseView(page, 'route-map');
+		await diagramStage(page)
+			.getByRole('button', { name: 'Expand Soil preparation', exact: true })
+			.click();
 		await chooseView(page, 'kanban');
 		const toggle = diagramStage(page).getByRole('button', {
-			name: /^(Expand|Collapse) Soil preparation$/
+			name: /^(Show subtasks of Soil preparation \(2\)|Hide subtasks of Soil preparation)$/
 		});
 		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 		await toggle.click();
@@ -125,7 +123,10 @@ test.describe('PWA', () => {
 			await context.setOffline(true);
 			await page.reload();
 			await expectView(page, 'kanban');
-			await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			await expect
+				.poll(async () => (await storedViewer(page)).expanded[plan.id])
+				.toContain(parent.id);
 			const restored = await openPreview(page);
 			await expect(restored.getByTestId('print-diagram-gantt')).toHaveAttribute(
 				'aria-checked',
@@ -167,10 +168,7 @@ test.describe('PWA', () => {
 		});
 		const keep = page.getByTestId('timeline-keep-open');
 		await keep.click();
-		await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-		await expect
-			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-			.toBe(true);
+		await waitForOfflineReady(page);
 		try {
 			await context.setOffline(true);
 			await page.reload();
@@ -219,10 +217,7 @@ test('stations, connectors and Preview work after offline reload and a persisted
 	context
 }) => {
 	await openLinePlan(page);
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect
-		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-		.toBe(true);
+	await waitForOfflineReady(page);
 	try {
 		await context.setOffline(true);
 		await page.reload();

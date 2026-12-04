@@ -5,6 +5,7 @@
  * Move decorative copies of the incoming cues in one clipped flight layer. Keep real task
  * boxes in place. Finish and cancel remove the copies and restore the real cue styles.
  */
+import { GEOMETRY_MOTION_EASING } from '#lib/motion.ts';
 import { DIAGRAM_ATTR, type DiagramMotionInfo } from './view-contract.ts';
 
 export interface Box {
@@ -229,7 +230,7 @@ export function createFlight(
 					{ transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${scale})` },
 					{ transform: 'translate(0px, 0px) scale(1)' }
 				],
-				{ duration, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', fill: 'both' }
+				{ duration, easing: GEOMETRY_MOTION_EASING, fill: 'both' }
 			)
 		);
 		for (const real of [...(own?.elements ?? []), ...geometry.elements]) {

@@ -178,11 +178,13 @@ The title of the dialog in the UI is "Task details" ("Subtask details" for a sub
 
 ### 5.10 Hints
 
-- Controls and status marks show their hints in a tooltip. Examples: the header buttons, the "+" buttons, the pin and height buttons of the timeline, the Timeline handle and the Keep open toggle, the Gantt labels, task lines, points, milestones and bands, the stage color swatches, the ready light and the derived status of a parent.
+- Controls and status marks show their hints in a tooltip. Examples: the header buttons, the "+" buttons, the pin and height buttons of the timeline, the Timeline handle and the Keep open toggle, the Gantt labels, task lines, points, milestones and bands, the stage badges that open the stage color palette, the ready light and the derived status of a parent.
 - The app does not use the native `title` attribute. A unit test checks this.
 - A tooltip opens on hover. On an element that can get keyboard focus, it also opens on keyboard focus. The controls, the Gantt task lines and points, and the derived status select of a parent in the work plan get keyboard focus. Other status marks do not get a tab stop: the ready light, the Gantt outside markers, the dependency warnings and inherited dependencies, and the derived status select in the task dialog.
-- The text alternative stays in the `aria-label`. When the hint gives more information than the name, the app gives this information to assistive technology too. For example, a Gantt label has the hint "Title: Show in the work plan" as its accessible description. A stage color swatch that another stage uses has "Another stage uses this color." in its accessible name.
+- The text alternative stays in the `aria-label`. When the hint gives more information than the name, the app gives this information to assistive technology too. For example, a Gantt label has the hint "Title: Show in the work plan" as its accessible description. A stage badge whose color another stage uses has "Another stage uses this color." in its accessible name.
 - An owner field with more owners than chips shows the full owner list as its hint.
+- A click on a control closes its hint. Exception: a toggle that changes its own name, such as the Kanban subtask toggle, keeps its hint open and shows the new name.
+- The tooltip has the `tooltip` role.
 - Preview and printed sheets show no hints.
 - Components show hints with `Hint.svelte` in `src/lib/components/app/`. It wraps the tooltip primitive.
 

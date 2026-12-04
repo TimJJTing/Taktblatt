@@ -18,7 +18,12 @@ export function cardReadinessText(readiness: Readiness): string {
 }
 
 export function kanbanStateText(column: BoardColumn | null): string {
-	return column === null ? m.task_status_canceled() : kanbanColumnLabel(column);
+	return column === null
+		? m.kanban_canceled_column({
+				status: m.task_status_canceled(),
+				column: kanbanColumnLabel('done')
+			})
+		: kanbanColumnLabel(column);
 }
 
 export function kanbanTaskContext(
@@ -33,6 +38,13 @@ export function kanbanTaskContext(
 				? joinList([m.task_status_todo(), kanbanStateText(column)], locale)
 				: kanbanStateText(column)
 	});
+}
+
+export function kanbanCardContext(card: KanbanCard, locale: string): string {
+	const context = kanbanTaskContext(card, card.status === 'canceled' ? null : card.column, locale);
+	return card.parentId
+		? m.kanban_item_context({ parent: card.parentTitle || m.task_untitled(), context })
+		: context;
 }
 
 export function cardDates(card: KanbanCard, locale: string): string {

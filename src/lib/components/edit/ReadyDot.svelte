@@ -17,9 +17,11 @@
 		still?: boolean;
 		/** Keep the slot when the light is off, so that the next element does not move. */
 		reserve?: boolean;
+		/** Explicit screen color. Other consumers keep the shared ready color. */
+		color?: string;
 	}
 
-	let { readiness, still = false, reserve = false }: Props = $props();
+	let { readiness, still = false, reserve = false, color }: Props = $props();
 	const lightData = $derived(readyLight(readiness));
 	const label = $derived(readyLightText(readiness));
 </script>
@@ -44,6 +46,8 @@
 							{...props}
 							class="ready-dot inline-block size-2 shrink-0 rounded-full bg-ready motion-safe:animate-[ready-pulse_900ms_ease-out_1]"
 							style:animation-duration={`${motionDuration(900)}ms`}
+							style:background-color={color}
+							style:--ready-light-color={color}
 							role="img"
 							aria-label={label}
 							data-testid="ready-dot"
@@ -64,10 +68,12 @@
 <style>
 	@keyframes -global-ready-pulse {
 		0% {
-			box-shadow: 0 0 0 0 color-mix(in oklab, var(--ready) 70%, transparent);
+			box-shadow: 0 0 0 0
+				color-mix(in oklab, var(--ready-light-color, var(--ready)) 70%, transparent);
 		}
 		100% {
-			box-shadow: 0 0 0 6px color-mix(in oklab, var(--ready) 0%, transparent);
+			box-shadow: 0 0 0 6px
+				color-mix(in oklab, var(--ready-light-color, var(--ready)) 0%, transparent);
 		}
 	}
 </style>

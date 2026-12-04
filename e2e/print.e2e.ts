@@ -35,7 +35,8 @@ import {
 	expectJunctionBehindMark,
 	expectCyclePaint,
 	dependencyGeometry,
-	samplePaint
+	samplePaint,
+	visibleKanbanSummaries
 } from './helpers.ts';
 
 declare global {
@@ -534,7 +535,8 @@ test('print detail is independent of screen expansion', async ({ page, context }
 	await preview.getByTestId('print-diagram-kanban').click();
 	const kanbanLines = preview
 		.locator('[data-fragment="kanban-scene"]')
-		.getByTestId('sheet-kanban-line');
+		.getByTestId('sheet-kanban-card')
+		.filter({ hasText: /Soil test|Add compost|Book a table|Make signs/ });
 	await expect(kanbanLines).toHaveCount(0);
 	const tableRows = preview.getByTestId('sheets').getByTestId('sheet-task-row');
 	const ganttRows = preview.getByTestId('sheets').getByTestId('sheet-gantt-row');
@@ -551,17 +553,15 @@ test('print detail is independent of screen expansion', async ({ page, context }
 	await expect(ganttRows).toHaveCount(7);
 	await expect(kanbanLines).toHaveCount(0);
 	await expect(tableRows).toHaveCount(11);
-	const summaries = preview
-		.locator('[data-fragment="kanban-scene"]')
-		.getByTestId('sheet-kanban-card-summary');
-	await expect(summaries).toHaveCount(2);
+	const kanbanFragments = preview.locator('[data-fragment="kanban-scene"]');
+	expect(await visibleKanbanSummaries(kanbanFragments)).toBe(0);
 
 	await checkbox.focus();
 	await page.keyboard.press('Space');
 	await expect(checkbox).toHaveAttribute('aria-checked', 'true');
 	await expect(ganttRows).toHaveCount(11);
 	await expect(kanbanLines).toHaveCount(4);
-	await expect(summaries).toHaveCount(2);
+	expect(await visibleKanbanSummaries(kanbanFragments)).toBe(0);
 	for (const title of ['Soil test', 'Add compost', 'Book a table', 'Make signs']) {
 		await expect(kanbanLines.filter({ hasText: title })).toHaveCount(1);
 	}

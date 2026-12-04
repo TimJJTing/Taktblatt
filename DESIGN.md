@@ -190,12 +190,14 @@ Rules:
 
 - The Lines Carry the Color Rule. Only plan content is colored: stage lines, bands and status signals.
 - The Paper Is Always White Rule. Preview and print use light line values on Paper White in every screen theme.
-- The Mix, Never Fade Rule. Dim a diagram mark by mixing its color with the ground, never by reducing element opacity.
+- The Mix, Never Fade Rule. Dim a diagram mark by mixing its color with the ground, never by reducing element opacity. In Kanban, mix the whole off-route card: border, icon, title, owners, dates, ready light and toggle. Use the 30% source-color mix. Off-route cards are exempt from normal contrast minimums during route focus. Keep focus outlines and family lines at full strength. Preserve system colors in forced colors.
+- The Connector Bend Rule. Use 90° and 45° bends. Kanban uses smooth curves above cards with local-ground casing. Dependency paths stop clear of status glyphs. Same-column paths bend through the inline-start gutter. Family paths join the parent bottom edge to subtask top edges at station x coordinates. They must not cross parent text. See ADR 24.
 - The Tabular Figures Rule. Dates, counts, targets and stage numbers use tabular figures, so the columns align like a timetable.
 - The One Family Rule. Do not add a second typeface.
 - The Basic Layout Rule. Keep the split workspace and the bottom tabs.
 - The Float Only What Floats Rule. A surface gets shadow or blur only if it is above the page: the header, the tab bar, popovers and dialogs.
 - The No Squares Rule. Do not use square status signs or square subtask signs in any view.
+- The Kanban Card Rule. Fit equal-height cards to the content slots on each device. At default text size, use about 126 px for fine pointers and 146 px for coarse pointers. Paper cards use 75 px and an inline status icon. Use a neutral muted subtask band, one open on screen. Its border uses Caption Gray (`--color-paper-muted`, `#767676`) in both themes, with at least 3:1 contrast against the band and page. Use `CanvasText` in forced colors. Keep the toggle width fixed in both states. Printed bands have visible parent captions. Check 200% text size at the default Timeline height. See section 5.15.
   Elevation:
 - Control lift: shadow-xs
 - Floating panel: shadow-md

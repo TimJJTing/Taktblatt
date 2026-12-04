@@ -21,9 +21,10 @@ describe('Kanban swimlanes', () => {
 		expect(cards.map((card) => card.id).sort()).toEqual(
 			['P', 'after-derived', 'derived', 'finished', 'open', 'ready', 'stage-two', 'working'].sort()
 		);
-		expect(
-			board.lanes.flatMap((lane) => lane.families.map((family) => family.parentId)).sort()
-		).toEqual(['P', 'derived']);
+		expect(board.lanes.flatMap((lane) => lane.bands.map((band) => band.parentId)).sort()).toEqual([
+			'P',
+			'derived'
+		]);
 		const parent = cards.find((card) => card.id === 'derived');
 		expect(parent).toMatchObject({
 			isParent: true,
@@ -65,7 +66,7 @@ describe('Kanban swimlanes', () => {
 			{ stageId: 's2', stageNumber: 2, stageTitle: 's2', color: 'amber', count: 0 }
 		]);
 		expect(board.lanes[1].cells).toEqual({ blocked: [], todo: [], in_progress: [], done: [] });
-		expect(board.lanes[1].families).toEqual([]);
+		expect(board.lanes[1].bands).toEqual([]);
 	});
 
 	it('keeps shared task order inside each stage and cell', () => {
@@ -93,22 +94,25 @@ describe('Kanban swimlanes', () => {
 		expect(board.lanes[0].cells.done.map((card) => card.id)).toEqual(['done']);
 	});
 
-	it('includes canceled subtasks in family detail without a canceled card (AC-17)', () => {
+	it('puts canceled subtasks in the Done column of the band without counting them', () => {
 		const plan = canceledSubtasks();
 		const board = kanbanSwimlanes(plan, indexTasks(plan.tasks));
 		expect(board.lanes).toHaveLength(1);
 		expect(board.lanes[0].cells.in_progress.map((card) => card.id)).toEqual(['P']);
 		expect(board.total).toBe(1);
-		expect(board.lanes[0].families).toHaveLength(1);
-		expect(board.lanes[0].families[0]).toMatchObject({
-			parentId: 'P',
-			total: 3,
-			children: [
-				{ id: 'A', status: 'todo', column: 'todo' },
-				{ id: 'B', status: 'done', column: 'done' },
-				{ id: 'X', status: 'canceled', column: null }
-			]
-		});
+		expect(board.lanes[0].bands).toHaveLength(1);
+		const [band] = board.lanes[0].bands;
+		expect(band.parentId).toBe('P');
+		expect(
+			band.rows.map((row) => ({
+				todo: row.todo?.id ?? null,
+				done: row.done?.id ?? null,
+				status: row.done?.status ?? null
+			}))
+		).toEqual([
+			{ todo: 'A', done: 'B', status: 'done' },
+			{ todo: null, done: 'X', status: 'canceled' }
+		]);
 		expect(
 			board.lanes.flatMap((lane) =>
 				KANBAN_COLUMNS.flatMap((id) => lane.cells[id].map((card) => card.id))
@@ -140,7 +144,7 @@ describe('Kanban swimlanes', () => {
 		expect(emptyBoard.lanes).toHaveLength(2);
 		expect(emptyBoard.emptyKind).toBe('no-tasks');
 		expect(board.emptyKind).toBe('all-canceled');
-		expect(board.lanes[0].families).toEqual([]);
+		expect(board.lanes[0].bands).toEqual([]);
 		expect(canceled).toEqual(before);
 	});
 });

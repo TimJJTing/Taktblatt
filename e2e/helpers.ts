@@ -278,6 +278,51 @@ export async function importJson(page: Page, content: unknown, name = 'plan.json
 export const storedViewer = (page: Page) =>
 	page.evaluate(() => JSON.parse(localStorage.getItem('taktblatt:ui')!));
 
+/** Waits until the production service worker controls the page. The worker takes control after it activates. */
+export async function waitForOfflineReady(page: Page): Promise<void> {
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect
+		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+		.toBe(true);
+}
+
+/**
+ * Returns the number of paper Kanban cards that show family summary text outside their hidden
+ * accessible description. The summary must stay in the description only.
+ */
+export const visibleKanbanSummaries = (scope: Locator) =>
+	scope.evaluateAll(
+		(parts) =>
+			parts
+				.flatMap((part) => [
+					...part.querySelectorAll<HTMLElement>('[data-testid="sheet-kanban-card"]')
+				])
+				.filter((card) => {
+					const description = (card.getAttribute('aria-describedby') ?? '')
+						.split(/\s+/)
+						.map((id) => (id ? document.getElementById(id) : null));
+					const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+						if (!/\d+ (ready|blocked|done|canceled|in progress)/i.test(node.textContent ?? ''))
+							continue;
+						const hidden = description.some((element) => {
+							if (!element?.contains(node)) return false;
+							const bounds = element.getBoundingClientRect();
+							const style = getComputedStyle(element);
+							return (
+								(bounds.width <= 1 && bounds.height <= 1) ||
+								style.display === 'none' ||
+								style.visibility === 'hidden' ||
+								style.clipPath === 'inset(50%)' ||
+								style.clip === 'rect(0px, 0px, 0px, 0px)'
+							);
+						});
+						if (!hidden) return true;
+					}
+					return false;
+				}).length
+	);
+
 /** Checks whether the primary pointer is coarse. */
 export const isCoarse = (page: Page) =>
 	page.evaluate(() => matchMedia('(pointer: coarse)').matches);
