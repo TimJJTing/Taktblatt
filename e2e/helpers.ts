@@ -278,6 +278,14 @@ export async function importJson(page: Page, content: unknown, name = 'plan.json
 export const storedViewer = (page: Page) =>
 	page.evaluate(() => JSON.parse(localStorage.getItem('taktblatt:ui')!));
 
+/** Waits until the production service worker controls the page. The worker takes control after it activates. */
+export async function waitForOfflineReady(page: Page): Promise<void> {
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect
+		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
+		.toBe(true);
+}
+
 /** Checks whether the primary pointer is coarse. */
 export const isCoarse = (page: Page) =>
 	page.evaluate(() => matchMedia('(pointer: coarse)').matches);

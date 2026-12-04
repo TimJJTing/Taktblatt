@@ -24,12 +24,7 @@ describe('Kanban locale inventory', () => {
 		const sourceKeys = Object.keys(source).filter((key) => key.startsWith('kanban_'));
 		for (const locale of ['en', 'de', 'ja', 'zh-TW']) {
 			const messages = catalog(locale);
-			for (const key of [
-				'kanban_column_empty',
-				'kanban_parent',
-				'kanban_family_row',
-				'kanban_subtasks_count'
-			]) {
+			for (const key of ['kanban_column_empty', 'kanban_parent', 'kanban_subtasks_count']) {
 				expect(messages, `${locale}: ${key}`).not.toHaveProperty(key);
 			}
 			const order = Object.keys(messages);

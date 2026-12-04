@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SCHEMA_VERSION, type Plan } from '#lib/domain/schema.ts';
 import { STAGE_COLORS } from '#lib/domain/palette.ts';
 import { makePlan } from '#lib/domain/test-helpers.ts';
@@ -29,6 +29,7 @@ import {
 	timelineHandle,
 	waitForAnimations,
 	waitForFrames,
+	waitForOfflineReady,
 	workspaceContent,
 	workspaceTabs,
 	workspaceTabSize
@@ -59,6 +60,20 @@ async function expectCounts(page: Page, counts: number[]) {
 		await expect(columns.nth(i)).toHaveAttribute('data-column', id);
 		await expect(columns.nth(i).getByTestId('kanban-count')).toHaveText(String(counts[i]));
 	}
+}
+
+async function expectNoPaperLines(fragments: Locator) {
+	await expect
+		.poll(() =>
+			fragments
+				.getByTestId('sheet-kanban-item')
+				.locator('svg')
+				.evaluateAll(
+					(images) =>
+						images.filter((image) => !image.closest('[data-testid="sheet-kanban-card"]')).length
+				)
+		)
+		.toBe(0);
 }
 
 async function keyboardFocus(page: Page, target: ReturnType<typeof action>) {
@@ -2282,29 +2297,52 @@ test('keeps Kanban, dialog edits and Preview available after an offline reload',
 	page,
 	context
 }) => {
-	await load(page, makePlan([kanbanTask('A')]));
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect
-		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-		.toBe(true);
+	await load(page, isolatedParent());
+	await waitForOfflineReady(page);
 	try {
 		await context.setOffline(true);
 		await page.reload();
 		await expectView(page, 'kanban');
-		await action(page, 'A').click();
+		const toggle = card(page, 'P').getByTestId('kanban-subtasks-toggle');
+		await toggle.click();
+		const band = board(page).getByRole('group', { name: 'Subtasks of P' });
+		await expect(band.getByTestId('kanban-card')).toHaveCount(2);
+		await expect(card(page, 'C1')).toBeVisible();
+		await expect(card(page, 'C2')).toBeVisible();
+		await expect(board(page).getByTestId('kanban-family-line')).toHaveCount(2);
+		await action(page, 'C1').click();
 		const dialog = page.getByTestId('task-dialog');
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(dialog).toHaveCount(0);
+		await expect(action(page, 'C1')).toBeFocused();
+		await action(page, 'U').click();
 		await expect(dialog).toBeVisible();
 		await setTaskStatus(page, dialog, 'done');
 		await page.keyboard.press('Escape');
 		await expect(dialog).toHaveCount(0);
-		await page.reload();
-		await expectView(page, 'kanban');
-		await expectCounts(page, [0, 0, 0, 1]);
 		const preview = await openPreview(page);
 		await preview.getByTestId('print-diagram-kanban').click();
+		await preview.getByTestId('print-subtasks').click();
+		const fragments = preview.locator('[data-fragment="kanban-scene"]');
 		await expect(
-			preview.locator('[data-fragment="kanban-scene"]').getByTestId('sheet-kanban-card')
-		).toHaveCount(1);
+			fragments.getByTestId('sheet-kanban-band-caption').filter({ visible: true })
+		).toHaveText('Subtasks of P');
+		await expect(fragments.locator('[data-task-id="C1"], [data-task-id="C2"]')).toHaveCount(2);
+		await expectNoPaperLines(fragments);
+		await expect.poll(async () => (await storedViewer(page)).printDiagrams).toContain('kanban');
+		await expect.poll(async () => (await storedViewer(page)).printSubtasks).toBe(true);
+		const printDiagrams = (await storedViewer(page)).printDiagrams;
+		await page.keyboard.press('Escape');
+		await page.reload();
+		await expectView(page, 'kanban');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(board(page).getByRole('group', { name: 'Subtasks of P' })).toHaveCount(0);
+		await expectCounts(page, [0, 1, 0, 1]);
+		const viewer = await storedViewer(page);
+		expect(viewer.diagramView).toBe('kanban');
+		expect(viewer.printDiagrams).toEqual(printDiagrams);
+		expect(viewer.printSubtasks).toBe(true);
 	} finally {
 		await context.setOffline(false);
 	}
@@ -2383,7 +2421,7 @@ test('paper cards use fixed inline slots and retain accessible family and child 
 	if ((await detail.getAttribute('aria-checked')) === 'true') await detail.click();
 	const fragments = preview.locator('[data-fragment="kanban-scene"]');
 	await expect(fragments.getByTestId('sheet-kanban-band')).toHaveCount(0);
-	await expect(fragments.getByTestId('sheet-kanban-family-line')).toHaveCount(0);
+	await expectNoPaperLines(fragments);
 	await expect(fragments.locator('[data-task-id="C"]')).toHaveCount(0);
 	const parent = fragments.locator('[data-testid="sheet-kanban-card"][data-task-id="P"]');
 	await expect(parent).toHaveAccessibleName('Parent with a full description');
@@ -2397,9 +2435,7 @@ test('paper cards use fixed inline slots and retain accessible family and child 
 	await expect(fragments.getByTestId('sheet-kanban-band-caption')).toHaveText(
 		'Subtasks of Parent with a full description'
 	);
-	await expect(
-		fragments.locator('svg.family-lines, [data-testid="sheet-kanban-family-line"]')
-	).toHaveCount(0);
+	await expectNoPaperLines(fragments);
 	const child = fragments.locator('[data-testid="sheet-kanban-card"][data-task-id="C"]');
 	await expect(child).toHaveAccessibleName('Canceled child');
 	await expect(child).toHaveAccessibleDescription(/Parent with a full description/);

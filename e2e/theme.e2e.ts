@@ -17,7 +17,8 @@ import {
 	setTaskStatus,
 	row,
 	samplePaint,
-	expectCyclePaint
+	expectCyclePaint,
+	waitForOfflineReady
 } from './helpers.ts';
 
 const menuButton = (page: Page) => page.getByTestId('app-menu');
@@ -207,10 +208,7 @@ test('the app menu fits a phone header and works after an offline reload', async
 			})
 		)
 		.toBe(true);
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect
-		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-		.toBe(true);
+	await waitForOfflineReady(page);
 	await context.setOffline(true);
 	await page.reload();
 	await expect(page.getByTestId('plan-heading')).toContainText('Community Garden');

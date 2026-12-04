@@ -24,7 +24,8 @@ import {
 	ganttRow,
 	expectStationStatus,
 	setTaskStatus,
-	row
+	row,
+	waitForOfflineReady
 } from './helpers.ts';
 
 test.describe('PWA', () => {
@@ -56,11 +57,7 @@ test.describe('PWA', () => {
 	test('the app loads offline after the first visit', async ({ page, context }) => {
 		await openExample(page);
 		await page.getByTestId('gantt-pin').click();
-		await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-		// The worker takes control of the page after it activates.
-		await expect
-			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-			.toBe(true);
+		await waitForOfflineReady(page);
 		await context.setOffline(true);
 		await page.reload();
 		await expect(page.getByTestId('plan-heading')).toContainText('Community Garden');
@@ -95,10 +92,7 @@ test.describe('PWA', () => {
 		context
 	}) => {
 		await openExample(page);
-		await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-		await expect
-			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-			.toBe(true);
+		await waitForOfflineReady(page);
 		await chooseView(page, 'route-map');
 		await diagramStage(page)
 			.getByRole('button', { name: 'Expand Soil preparation', exact: true })
@@ -174,10 +168,7 @@ test.describe('PWA', () => {
 		});
 		const keep = page.getByTestId('timeline-keep-open');
 		await keep.click();
-		await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-		await expect
-			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-			.toBe(true);
+		await waitForOfflineReady(page);
 		try {
 			await context.setOffline(true);
 			await page.reload();
@@ -226,10 +217,7 @@ test('stations, connectors and Preview work after offline reload and a persisted
 	context
 }) => {
 	await openLinePlan(page);
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect
-		.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
-		.toBe(true);
+	await waitForOfflineReady(page);
 	try {
 		await context.setOffline(true);
 		await page.reload();

@@ -309,8 +309,6 @@ describe('Kanban swimlanes', () => {
 		expect(viewer.isExpanded(workspace.plan.id, 'P')).toBe(false);
 		expect(workspace.history.canUndo).toBe(false);
 		expect(JSON.stringify(workspace.plan)).toBe(originalPlan);
-		expect(board.querySelector('[data-testid="kanban-family"]')).toBeNull();
-		expect(board.querySelector('[data-testid="kanban-family-detail"]')).toBeNull();
 	});
 
 	it('distinguishes no tasks from all canceled and keeps empty lanes', async () => {
@@ -770,6 +768,17 @@ describe('local band lifecycle', () => {
 		flushSync(() => workspace.createPlan());
 		flushSync(() => workspace.switchTo(id));
 		expect(toggle(board, 'P').getAttribute('aria-expanded')).toBe('false');
+	});
+	it('keeps the band attached when its parent moves to another column', async () => {
+		motion.reduced = true;
+		const { board, card, workspace } = await mount(singleOpenBoard());
+		await openBand(board, 'P');
+		flushSync(() => updateTask(workspace, 'P1', { status: 'in_progress' }));
+		expect(card('P').closest<HTMLElement>('[data-column]')?.dataset.column).toBe('in_progress');
+		expect(toggle(board, 'P').getAttribute('aria-expanded')).toBe('true');
+		await expect
+			.element(board.querySelector<HTMLElement>('[role="group"][aria-label="Subtasks of P"]')!)
+			.toBeVisible();
 	});
 	it.each(['delete parent', 'remove children', 'ineligible parent'])(
 		'clears after %s and does not reopen on undo',
