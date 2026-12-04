@@ -88,3 +88,22 @@ export function longStageTitle(): Plan {
 	plan.stages[0].title = 'W'.repeat(60);
 	return plan;
 }
+
+/** Parents in the same row, a later row, and a later stage. */
+export function singleOpenBoard(): Plan {
+	return makePlan(
+		[
+			kanbanTask('P'),
+			kanbanTask('P1', { parentId: 'P' }),
+			kanbanTask('P2', { parentId: 'P' }),
+			kanbanTask('PX', { parentId: 'P', status: 'canceled' }),
+			kanbanTask('Q'),
+			kanbanTask('Q1', { parentId: 'Q', status: 'done' }),
+			kanbanTask('R'),
+			kanbanTask('R1', { parentId: 'R' }),
+			kanbanTask('S', { stageId: 's2' }),
+			kanbanTask('S1', { parentId: 'S', stageId: 's2' })
+		],
+		['s1', 's2']
+	);
+}

@@ -149,7 +149,7 @@
 				<div class="col-start-2 col-end-6 min-w-0 text-[9px]">
 					{#if item.kind === 'family-start'}
 						<p class="pb-1 font-semibold wrap-anywhere" data-parent={item.parentId}>
-							{m.kanban_family_row({ parent: parentTitle, count: family.total })}
+							{m.kanban_subtasks_group({ task: parentTitle })}
 						</p>
 					{/if}
 					<div

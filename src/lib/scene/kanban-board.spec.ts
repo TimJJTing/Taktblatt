@@ -93,7 +93,7 @@ describe('Kanban swimlanes', () => {
 		expect(board.lanes[0].cells.done.map((card) => card.id)).toEqual(['done']);
 	});
 
-	it('includes canceled subtasks in family detail without a canceled card (AC-17)', () => {
+	it('retains canceled children in the paper compatibility data without counting them', () => {
 		const plan = canceledSubtasks();
 		const board = kanbanSwimlanes(plan, indexTasks(plan.tasks));
 		expect(board.lanes).toHaveLength(1);

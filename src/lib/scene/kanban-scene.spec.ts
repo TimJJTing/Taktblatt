@@ -284,6 +284,33 @@ describe('Kanban node edges (AC-21)', () => {
 		return kanbanScene({ edges, route, cards, viewport });
 	}
 
+	it('separates parent and child input routes when visible and projects hidden input to the parent', () => {
+		const plan = makePlan([
+			kanbanTask('A'),
+			kanbanTask('P', { dependsOn: ['A'] }),
+			kanbanTask('C', { parentId: 'P' }),
+			kanbanTask('D', { dependsOn: ['C'] }),
+			kanbanTask('U')
+		]);
+		const closedParent = projectedScene(plan, 'P', false);
+		expect([...closedParent.litCardIds].sort()).toEqual(['A', 'D', 'P']);
+		expect(closedParent.paths.map((path) => path.key).sort()).toEqual([
+			lineKey('A', 'P'),
+			lineKey('P', 'D')
+		]);
+		const closedChild = projectedScene(plan, 'C', false);
+		expect([...closedChild.litCardIds].sort()).toEqual(['A', 'D', 'P']);
+		const openParent = projectedScene(plan, 'P', true);
+		expect([...openParent.litCardIds].sort()).toEqual(['A', 'P']);
+		expect(openParent.paths.map((path) => path.key)).toEqual([lineKey('A', 'P')]);
+		const openChild = projectedScene(plan, 'C', true);
+		expect([...openChild.litCardIds].sort()).toEqual(['A', 'C', 'D']);
+		expect(openChild.paths.map((path) => path.key).sort()).toEqual([
+			lineKey('A', 'C'),
+			lineKey('C', 'D')
+		]);
+	});
+
 	it('projects parent input when collapsed and the exact child route when expanded', () => {
 		const plan = isolatedParent(true);
 		const collapsed = projectedScene(plan, 'P', false);

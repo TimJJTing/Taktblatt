@@ -99,9 +99,13 @@ test.describe('PWA', () => {
 		await expect
 			.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null))
 			.toBe(true);
+		await chooseView(page, 'route-map');
+		await diagramStage(page)
+			.getByRole('button', { name: 'Expand Soil preparation', exact: true })
+			.click();
 		await chooseView(page, 'kanban');
 		const toggle = diagramStage(page).getByRole('button', {
-			name: /^(Expand|Collapse) Soil preparation$/
+			name: /^(Show subtasks of Soil preparation \(2\)|Hide subtasks of Soil preparation)$/
 		});
 		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 		await toggle.click();
@@ -125,7 +129,10 @@ test.describe('PWA', () => {
 			await context.setOffline(true);
 			await page.reload();
 			await expectView(page, 'kanban');
-			await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+			await expect
+				.poll(async () => (await storedViewer(page)).expanded[plan.id])
+				.toContain(parent.id);
 			const restored = await openPreview(page);
 			await expect(restored.getByTestId('print-diagram-gantt')).toHaveAttribute(
 				'aria-checked',

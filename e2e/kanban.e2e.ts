@@ -7,6 +7,7 @@ import {
 	garden,
 	isolatedParent,
 	kanbanTask,
+	singleOpenBoard,
 	unrelatedCycle
 } from '#lib/scene/kanban-fixtures.test-helper.ts';
 import {
@@ -23,6 +24,7 @@ import {
 	row,
 	resizePlanPane,
 	setTaskStatus,
+	storedViewer,
 	startTimelineIslandMonitor,
 	timelineHandle,
 	waitForAnimations,
@@ -36,7 +38,7 @@ const board = (page: Page) => page.getByTestId('kanban');
 const vertical = (page: Page) => board(page).getByTestId('kanban-scroll');
 const strip = (page: Page) => board(page).getByTestId('kanban-strip');
 const column = (page: Page, id: string) =>
-	board(page).locator(`[data-testid="kanban-cell"][data-column="${id}"]`);
+	board(page).locator(`[data-testid="kanban-row-cell"][data-column="${id}"]`);
 const action = (page: Page, id: string) => board(page).locator(`[data-diagram-label="${id}"]`);
 const card = (page: Page, id: string) => board(page).locator(`[data-diagram-task="${id}"]`);
 const station = (page: Page, id: string) =>
@@ -108,7 +110,7 @@ test('retains done-300 with an unbroken title, sticky headings and keyboard endp
 		.poll(() =>
 			board(page).evaluate((root) => {
 				const done = root.querySelector<HTMLElement>(
-					'[data-testid="kanban-cell"][data-column="done"]'
+					'[data-testid="kanban-row-cell"][data-column="done"]'
 				)!;
 				const long = root.querySelector<HTMLElement>('[data-diagram-task="D150"]')!;
 				const title = [...long.querySelectorAll<HTMLElement>('*')].find(
@@ -135,8 +137,7 @@ test('retains done-300 with an unbroken title, sticky headings and keyboard endp
 		new RegExp(`^Open task details for ${'W'.repeat(512)}`)
 	);
 	await action(page, 'D150').hover();
-	// The shared tooltip content has no tooltip role. Use its slot, as e2e/tooltips.e2e.ts does.
-	await expect(page.locator('[data-slot="tooltip-content"]')).toContainText('W'.repeat(512));
+	await expect(page.getByRole('tooltip')).toContainText('W'.repeat(512));
 
 	await vertical(page).hover();
 	await page.mouse.wheel(0, 100000);
@@ -202,7 +203,7 @@ for (const coarse of [false, true]) {
 				for (const task of tasks) {
 					const metrics = await card(page, task.id).evaluate((node, titleText) => {
 						const bounds = node.getBoundingClientRect();
-						const cell = node.closest<HTMLElement>('[data-testid="kanban-cell"]')!;
+						const cell = node.closest<HTMLElement>('[data-testid="kanban-row-cell"]')!;
 						const column = cell.getBoundingClientRect();
 						const title = [...node.querySelectorAll<HTMLElement>('[data-diagram-label] *')].find(
 							(item) => item.textContent === titleText
@@ -378,90 +379,58 @@ test('fits four aligned columns at 640px and scrolls one sticky strip at 480px',
 		.toBe(true);
 });
 
-test('keeps garden counts and same-lane card geometry while a family opens and closes', async ({
-	page
-}) => {
+test('keeps counts and moves later swimlanes when a band opens', async ({ page }) => {
 	const plan = garden();
 	const parent = plan.tasks.find((task) => task.title === 'Soil preparation')!;
 	await load(page, plan);
-	await expectCounts(page, [2, 3, 1, 1]);
 	const lanes = board(page).getByTestId('kanban-swimlane');
-	await expect(lanes).toHaveCount(3);
-	const snapshot = () =>
-		lanes.first().evaluate((lane) =>
-			[...lane.querySelectorAll<HTMLElement>('[data-testid="kanban-card"]')].map((card) => ({
-				id: card.dataset.diagramTask,
-				column: card.closest<HTMLElement>('[data-testid="kanban-cell"]')?.dataset.column,
-				x: card.getBoundingClientRect().x,
-				y: card.getBoundingClientRect().y,
-				width: card.getBoundingClientRect().width,
-				height: card.getBoundingClientRect().height
-			}))
-		);
-	const before = await snapshot();
 	const top = (await lanes.nth(1).boundingBox())!.y;
-	const toggle = board(page)
-		.locator(`[data-testid="kanban-family"][data-parent="${parent.id}"]`)
-		.getByTestId('kanban-family-toggle');
+	const toggle = card(page, parent.id).getByRole('button', {
+		name: 'Show subtasks of Soil preparation (2)'
+	});
+	await toggle.hover();
+	await expect(page.getByRole('tooltip')).toHaveText('Show subtasks of Soil preparation (2)');
 	await toggle.click();
-	await expect(board(page).getByTestId('kanban-item')).toHaveCount(2);
+	await expect(
+		board(page).getByRole('group', { name: 'Subtasks of Soil preparation' })
+	).toBeVisible();
 	await waitForAnimations(board(page));
-	expect(await snapshot()).toEqual(before);
 	expect((await lanes.nth(1).boundingBox())!.y).toBeGreaterThan(top);
 	await expectCounts(page, [2, 3, 1, 1]);
-	await toggle.click();
-	await expect(board(page).getByTestId('kanban-item')).toHaveCount(0);
-	await waitForAnimations(board(page));
-	expect(await snapshot()).toEqual(before);
-	expect((await lanes.nth(1).boundingBox())!.y).toBeCloseTo(top, 0);
-	await expectCounts(page, [2, 3, 1, 1]);
+	await card(page, parent.id)
+		.getByRole('button', { name: 'Hide subtasks of Soil preparation' })
+		.hover();
+	await expect(page.getByRole('tooltip')).toHaveText('Hide subtasks of Soil preparation');
 });
 
-test('shares expansion with Work plan and Gantt and restores it after reload', async ({ page }) => {
-	await page.setViewportSize({ width: 1600, height: 1000 });
+test('keeps Kanban expansion local and starts closed after reload', async ({ page }) => {
 	const plan = garden();
 	const parent = plan.tasks.find((task) => task.title === 'Neighbourhood stall')!;
 	await load(page, plan);
-	const toggle = () =>
-		board(page)
-			.locator(`[data-testid="kanban-family"][data-parent="${parent.id}"]`)
-			.getByTestId('kanban-family-toggle');
-	await expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-	await toggle().click();
+	const beforeViewer = await storedViewer(page);
+	const toggle = card(page, parent.id).getByRole('button', { name: /^Show subtasks of / });
+	await toggle.click();
+	await expect.poll(() => storedViewer(page)).toEqual(beforeViewer);
 	await expect(row(page, 'Neighbourhood stall').getByTestId('task-toggle')).toHaveAttribute(
 		'aria-expanded',
-		'true'
-	);
-	await chooseView(page, 'gantt');
-	await expect(ganttRow(page, 'Neighbourhood stall').getByTestId('gantt-toggle')).toHaveAttribute(
-		'aria-expanded',
-		'true'
+		'false'
 	);
 	await page.reload();
-	await expectView(page, 'gantt');
-	await expect(ganttRow(page, 'Neighbourhood stall').getByTestId('gantt-toggle')).toHaveAttribute(
-		'aria-expanded',
-		'true'
-	);
-	await chooseView(page, 'kanban');
-	await expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+	await expectView(page, 'kanban');
+	await expect(
+		card(page, parent.id).getByRole('button', { name: /^Show subtasks of / })
+	).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('transfers an expanded Gantt subtask to its Kanban item and reveals it past both sticky axes', async ({
-	page
-}) => {
+test('falls back to the parent when a Gantt child is hidden in Kanban', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.setViewportSize({ width: 480, height: 800 });
 	const plan = garden();
 	const child = plan.tasks.find((task) => task.title === 'Book a table')!;
 	const parent = plan.tasks.find((task) => task.title === 'Neighbourhood stall')!;
 	await load(page, plan);
-	const toggle = board(page)
-		.locator(`[data-testid="kanban-family"][data-parent="${parent.id}"]`)
-		.getByTestId('kanban-family-toggle');
-	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-	await toggle.click();
 	await chooseView(page, 'gantt');
+	await ganttRow(page, 'Neighbourhood stall').getByTestId('gantt-toggle').click();
 	const target = page.locator(`[data-diagram-view="gantt"] [data-diagram-task="${child.id}"]`);
 	await target.focus();
 	await expect(target).toBeFocused();
@@ -469,11 +438,101 @@ test('transfers an expanded Gantt subtask to its Kanban item and reveals it past
 		.getByTestId('diagram-view-kanban')
 		.evaluate((choice) => (choice as HTMLElement).click());
 	await expectView(page, 'kanban');
-	await expect(
-		board(page).locator(`[data-testid="kanban-item"][data-diagram-task="${child.id}"]`)
-	).toHaveCount(1);
+	await expect(action(page, parent.id)).toBeFocused();
+	await expectKanbanFocusContained(action(page, parent.id));
+	await expect(card(page, child.id)).toHaveCount(0);
+});
+
+test('keeps a focused band child when switching to an expanded Gantt', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	const plan = garden();
+	const child = plan.tasks.find((task) => task.title === 'Book a table')!;
+	const parent = plan.tasks.find((task) => task.title === 'Neighbourhood stall')!;
+	await load(page, plan);
+	await chooseView(page, 'gantt');
+	await ganttRow(page, parent.title).getByTestId('gantt-toggle').click();
+	await chooseView(page, 'kanban');
+	await card(page, parent.id).getByTestId('kanban-subtasks-toggle').click();
+	await expect(card(page, child.id)).toHaveAttribute('data-diagram-parent', parent.id);
+	await action(page, child.id).focus();
 	await expect(action(page, child.id)).toBeFocused();
-	await expectKanbanFocusContained(action(page, child.id));
+	await page
+		.getByTestId('diagram-view-gantt')
+		.evaluate((choice) => (choice as HTMLElement).click());
+	await expectView(page, 'gantt');
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				document.activeElement?.closest('[data-route-target]')?.getAttribute('data-route-target')
+			)
+		)
+		.toBe(child.id);
+});
+
+test('animates later rows and swimlanes through band changes and retargets without a jump', async ({
+	page
+}) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await load(page, singleOpenBoard());
+	await waitForAnimations(board(page));
+	const result = await board(page).evaluate(async (root) => {
+		const button = (id: string) =>
+			root.querySelector<HTMLButtonElement>(
+				`[data-diagram-task="${id}"] [data-testid="kanban-subtasks-toggle"]`
+			)!;
+		const row = root
+			.querySelector<HTMLElement>('[data-diagram-task="R"]')!
+			.closest<HTMLElement>('[data-testid="kanban-card-row"]')!;
+		const lane = root.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')[1]!;
+		const position = () => [row.getBoundingClientRect().top, lane.getBoundingClientRect().top];
+		const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		const sample = async (id: string) => {
+			const values = [position()];
+			button(id).click();
+			let stable = 0;
+			for (let i = 0; i < 180 && stable < 4; i++) {
+				await frame();
+				const next = position();
+				stable = next.every((value, index) => Math.abs(value - values.at(-1)![index]!) < 0.01)
+					? stable + 1
+					: 0;
+				values.push(next);
+			}
+			return values;
+		};
+		const opening = await sample('P');
+		const replacement = await sample('Q');
+		const closing = await sample('Q');
+		button('P').click();
+		const start = position();
+		let before = start;
+		for (let i = 0; i < 180; i++) {
+			await frame();
+			before = position();
+			if (before[0]! > start[0]! + 1) break;
+		}
+		button('Q').click();
+		await Promise.resolve();
+		const after = position();
+		return { opening, replacement, closing, start, before, after };
+	});
+	for (const samples of [result.opening, result.replacement, result.closing]) {
+		for (const axis of [0, 1]) {
+			const start = samples[0]![axis]!;
+			const end = samples.at(-1)![axis]!;
+			expect(Math.abs(end - start)).toBeGreaterThan(1);
+			expect(
+				samples.some(
+					(point) =>
+						point[axis]! > Math.min(start, end) + 0.1 && point[axis]! < Math.max(start, end) - 0.1
+				)
+			).toBe(true);
+		}
+	}
+	expect(result.before[0]!).toBeGreaterThan(result.start[0]! + 1);
+	expect(result.before[0]!).toBeLessThan(result.opening.at(-1)![0]! - 1);
+	for (const axis of [0, 1])
+		expect(Math.abs(result.after[axis]! - result.before[axis]!)).toBeLessThan(1);
 });
 
 test('aligns the stage stems and every status track across the garden', async ({ page }) => {
@@ -492,7 +551,9 @@ test('aligns the stage stems and every status track across the garden', async ({
 							'[data-testid="kanban-stage-heading"] .stage-badge'
 						);
 						const title = lane.querySelector<HTMLElement>('[data-testid="kanban-stage-title"]');
-						const cells = [...lane.querySelectorAll<HTMLElement>('[data-testid="kanban-cell"]')];
+						const cells = [
+							...lane.querySelectorAll<HTMLElement>('[data-testid="kanban-row-cell"]')
+						].slice(0, 4);
 						if (!stem || !badge || !title || cells.length !== 4) return false;
 						const stemBox = stem.getBoundingClientRect();
 						const titleBox = title.getBoundingClientRect();
@@ -1028,22 +1089,17 @@ test('applies reduced-motion route paint and expansion in the update task withou
 			)!;
 			const otherMark = root.querySelector<HTMLElement>(`[data-diagram-station="${ids.other}"]`)!;
 			const toggle = root.querySelector<HTMLButtonElement>(
-				`[data-testid="kanban-family"][data-parent="${ids.parent}"] [data-testid="kanban-family-toggle"]`
+				`[data-diagram-task="${ids.parent}"] [data-testid="kanban-subtasks-toggle"]`
 			)!;
 			const created: string[] = [];
 			const original = Element.prototype.animate;
 			Element.prototype.animate = function (keyframes, options) {
 				const animation = original.call(this, keyframes, options);
-				if (this.closest('[data-testid="kanban-card"], [data-testid="kanban-item"]'))
-					created.push(this.tagName);
+				if (this.closest('[data-testid="kanban-card"]')) created.push(this.tagName);
 				return animation;
 			};
 			const scopedRunning = () =>
-				[
-					...root.querySelectorAll<HTMLElement>(
-						'[data-testid="kanban-card"], [data-testid="kanban-item"]'
-					)
-				].flatMap((node) =>
+				[...root.querySelectorAll<HTMLElement>('[data-testid="kanban-card"]')].flatMap((node) =>
 					node
 						.getAnimations({ subtree: true })
 						.filter(
@@ -1076,7 +1132,9 @@ test('applies reduced-motion route paint and expansion in the update task withou
 				await Promise.resolve();
 				await Promise.resolve();
 				const newTop = lanes[1].getBoundingClientRect().top;
-				const items = root.querySelectorAll('[data-testid="kanban-item"]').length;
+				const items = root.querySelectorAll(
+					'[data-testid="kanban-card"][data-diagram-parent]'
+				).length;
 				const expandedRunning = scopedRunning().length;
 				const expandedColorsMatch = colorsMatch();
 				return {
@@ -1113,7 +1171,7 @@ test('projects a parent route collapsed and a subtask route expanded', async ({ 
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await load(page, isolatedParent(true));
-	await expect(board(page).getByTestId('kanban-family')).toHaveCount(1);
+	await expect(card(page, 'P').getByRole('button', { name: /^Show subtasks of / })).toBeVisible();
 	await page.mouse.move(0, 0);
 	await expect.poll(() => routeEdges(page)).toEqual([]);
 	const p = await routePaint(page, 'P');
@@ -1123,10 +1181,12 @@ test('projects a parent route collapsed and a subtask route expanded', async ({ 
 	expect((await routePaint(page, 'U')).icon).not.toBe(u.icon);
 	expect(await routePaint(page, 'P')).toEqual(p);
 	expect(await routeEdges(page)).toEqual([]);
-	const toggle = board(page).getByTestId('kanban-family-toggle');
+	const toggle = card(page, 'P').getByRole('button', { name: /^Show subtasks of / });
 	await toggle.click();
 	await page.mouse.move(0, 0);
-	await expect(board(page).getByTestId('kanban-item')).toHaveCount(2);
+	await expect(
+		board(page).getByRole('group', { name: 'Subtasks of P' }).getByTestId('kanban-card')
+	).toHaveCount(2);
 	await expect.poll(() => routePaint(page, 'U')).toEqual(u);
 	const baseline = Object.fromEntries(
 		await Promise.all(
@@ -1606,4 +1666,58 @@ test('keeps Kanban, dialog edits and Preview available after an offline reload',
 	} finally {
 		await context.setOffline(false);
 	}
+});
+
+test.describe('coarse pointer band control', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+	test('a touch tap toggles the band without opening details or a route', async ({ page }) => {
+		await load(page, isolatedParent());
+		const show = card(page, 'P').getByRole('button', { name: 'Show subtasks of P (2)' });
+		await show.tap();
+		await expect(
+			card(page, 'P').getByRole('button', { name: 'Hide subtasks of P' })
+		).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.getByTestId('task-dialog')).toHaveCount(0);
+		await expect.poll(() => routeEdges(page)).toEqual([]);
+		await card(page, 'P').getByRole('button', { name: 'Hide subtasks of P' }).tap();
+		await expect(show).toHaveAttribute('aria-expanded', 'false');
+	});
+});
+
+test('keeps a visible band boundary in dark and forced colors', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+	await load(page, isolatedParent());
+	const toggle = card(page, 'P').getByRole('button', { name: 'Show subtasks of P (2)' });
+	const id = await toggle.getAttribute('aria-controls');
+	await toggle.click();
+	const band = page.locator(`[id="${id}"]`);
+	await expect(band.getByRole('group', { name: 'Subtasks of P' })).toBeVisible();
+	const colors = await band.evaluate((element) => {
+		const probe = document.createElement('div');
+		probe.style.backgroundColor = 'var(--muted)';
+		element.append(probe);
+		const result = {
+			band: getComputedStyle(element).backgroundColor,
+			muted: getComputedStyle(probe).backgroundColor
+		};
+		probe.remove();
+		return result;
+	});
+	expect(colors.band).toBe(colors.muted);
+	await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+	const border = await band.evaluate((element) => {
+		const style = getComputedStyle(element);
+		const probe = document.createElement('div');
+		probe.style.color = 'CanvasText';
+		element.append(probe);
+		const result = {
+			width: parseFloat(style.borderTopWidth),
+			color: style.borderTopColor,
+			canvasText: getComputedStyle(probe).color
+		};
+		probe.remove();
+		return result;
+	});
+	expect(border.width).toBeGreaterThan(0);
+	expect(border.color).toBe(border.canvasText);
 });

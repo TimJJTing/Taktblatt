@@ -4,27 +4,33 @@
 	import { stageColorVar } from '#lib/components/plan/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { KANBAN_COLUMNS, type KanbanLane } from '#lib/scene/kanban-board.ts';
-	import KanbanCard from './KanbanCard.svelte';
-	import KanbanFamily from './KanbanFamily.svelte';
+	import KanbanBand from './KanbanBand.svelte';
+	import KanbanRow from './KanbanRow.svelte';
 
 	let {
 		lane,
 		dimmed,
 		target,
-		onNavigate
+		onNavigate,
+		openParentId,
+		onToggle
 	}: {
 		lane: KanbanLane;
 		dimmed: Set<string>;
 		target: Action<HTMLElement, string>;
 		onNavigate: (event: KeyboardEvent, id: string) => void;
+		openParentId: string | null;
+		onToggle: (id: string) => void;
 	} = $props();
+	const prefix = $props.id();
+	const bandId = (id: string) => `${prefix}-band-${encodeURIComponent(id)}`;
 	const badge = $derived(m.stage_badge({ n: lane.stageNumber }));
 </script>
 
 <section
 	class="relative grid border-b last:border-b-0"
 	style:grid-template-columns="var(--kanban-tracks)"
-	style:grid-template-rows={`repeat(${1 + lane.families.length + (lane.count ? 0 : 1)}, auto)`}
+	style:grid-template-rows="auto"
 	role="group"
 	aria-label={m.kanban_stage_group({ badge, stage: lane.stageTitle })}
 	data-testid="kanban-swimlane"
@@ -51,28 +57,41 @@
 			{m.kanban_stage_count({ count: lane.count })}
 		</p>
 	</div>
-	{#each KANBAN_COLUMNS as column (column)}
-		<div class="min-w-0 p-1" data-testid="kanban-cell" data-column={column}>
-			<ul class="flex flex-col gap-2">
-				{#each lane.cells[column] as card (card.id)}
-					<li class="min-w-0">
-						<KanbanCard {card} dimmed={dimmed.has(card.id)} {target} {onNavigate} />
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/each}
-	{#if !lane.count}
-		<p
-			class="col-start-2 col-end-6 px-2 pb-3 text-sm text-muted-foreground"
-			data-testid="kanban-stage-empty"
-		>
-			{m.kanban_stage_empty()}
-		</p>
-	{/if}
-	{#each lane.families as family (family.parentId)}
-		<KanbanFamily {family} stage={lane} {dimmed} {target} />
-	{/each}
+	<div class="col-start-2 col-end-6 min-w-0">
+		{#each lane.rows as row, ordinal (ordinal)}
+			<KanbanRow
+				{row}
+				rowId={`lane:${lane.stageId}:${ordinal}`}
+				{dimmed}
+				{target}
+				{onNavigate}
+				{openParentId}
+				{bandId}
+				{onToggle}
+			/>
+			{#each KANBAN_COLUMNS as column (column)}
+				{@const card = row[column]}
+				{@const band = card?.isParent
+					? lane.bands.find((band) => band.parentId === card.id)
+					: undefined}
+				{#if band}
+					<KanbanBand
+						{band}
+						id={bandId(band.parentId)}
+						expanded={openParentId === band.parentId}
+						{dimmed}
+						{target}
+						{onNavigate}
+					/>
+				{/if}
+			{/each}
+		{/each}
+		{#if !lane.count}
+			<p class="px-2 pb-3 text-sm text-muted-foreground" data-testid="kanban-stage-empty">
+				{m.kanban_stage_empty()}
+			</p>
+		{/if}
+	</div>
 </section>
 
 <style>

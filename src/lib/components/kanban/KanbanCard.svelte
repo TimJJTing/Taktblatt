@@ -19,8 +19,11 @@
 		dimmed: boolean;
 		target: Action<HTMLElement, string>;
 		onNavigate: (event: KeyboardEvent, id: string) => void;
+		expanded?: boolean;
+		controls?: string;
+		onToggle?: () => void;
 	}
-	let { card, dimmed, target, onNavigate }: Props = $props();
+	let { card, dimmed, target, onNavigate, expanded = false, controls, onToggle }: Props = $props();
 	const editing = getEditing();
 	const layer = getDiagramLayer();
 	function openDetails(from: HTMLElement) {
@@ -35,10 +38,21 @@
 	const owners = $derived(cardOwners(card.owners, intl));
 	const dates = $derived(cardDates(card, intl));
 	const readiness = $derived(cardReadinessText(card.readiness));
+	const count = $derived(new Intl.NumberFormat(intl).format(card.summary?.total ?? 0));
+	const toggleLabel = $derived(
+		expanded
+			? m.kanban_subtasks_hide({ task: title })
+			: m.kanban_subtasks_show({ task: title, count })
+	);
+	const context = $derived(
+		kanbanTaskContext(card, card.status === 'canceled' ? null : card.column, intl)
+	);
 	const label = $derived(
 		m.kanban_card_action({
 			task: title,
-			context: kanbanTaskContext(card, card.column, intl)
+			context: card.parentId
+				? m.kanban_item_context({ parent: card.parentTitle || m.task_untitled(), context })
+				: context
 		})
 	);
 	const level = $derived(markColorLevel('todo', 'line', dimmed));
@@ -57,8 +71,9 @@
 	style:border-color={`color-mix(in oklab, var(--muted-foreground) ${level}%, var(--background))`}
 	style:transition-duration="{motionDuration(150)}ms"
 	data-diagram-task={card.id}
+	data-diagram-parent={card.parentId}
 	data-testid="kanban-card"
-	data-route-target={card.id}
+	data-route-focus="keyboard"
 	use:target={card.id}
 	onpointerenter={(event) =>
 		editing.routeFocus.hoverEnter(
@@ -91,8 +106,43 @@
 				><TaskStatusIcon status={card.status} /></span
 			></button
 		>
-		<!-- Reserve the inline-end slot for the parent toggle. -->
-		<span class="h-full w-11 shrink-0" aria-hidden="true"></span>
+		{#if card.isParent}
+			<Hint text={toggleLabel} keepOpenOnClick>
+				{#snippet child({ props })}
+					<button
+						{...mergeProps(props, { onclick: onToggle })}
+						type="button"
+						class="flex h-6 w-11 shrink-0 items-center justify-center gap-0.5 rounded-sm text-xs tabular-nums hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:h-11"
+						aria-label={toggleLabel}
+						aria-expanded={expanded}
+						aria-controls={controls}
+						data-testid="kanban-subtasks-toggle"
+					>
+						<svg
+							class="toggle-icon size-3 shrink-0"
+							viewBox="0 0 12 12"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.5"
+							aria-hidden="true"
+						>
+							<path d="M2 6h8" />
+							<path
+								d="M6 2v8"
+								class="toggle-stem"
+								style:transform={expanded ? 'scaleY(0)' : 'scaleY(1)'}
+								style:transition-duration="{motionDuration(150)}ms"
+							/>
+						</svg>
+						<span class="min-w-0 truncate" class:invisible={expanded} aria-hidden="true"
+							>{count}</span
+						>
+					</button>
+				{/snippet}
+			</Hint>
+		{:else}
+			<span class="h-full w-11 shrink-0" aria-hidden="true"></span>
+		{/if}
 	</div>
 	<Hint text={title}
 		>{#snippet child({ props })}<button
@@ -118,8 +168,9 @@
 				<span class="mt-1.5" aria-hidden="true"
 					><ReadyDot readiness={card.readiness} reserve /></span
 				><span
-					class:line-through={card.status === 'done'}
-					class:text-muted-foreground={card.status === 'done'}
+					class:line-through={card.status === 'done' || card.status === 'canceled'}
+					class:text-muted-foreground={card.status === 'done' || card.status === 'canceled'}
+					data-testid="kanban-card-title"
 					class="title min-w-0 font-medium wrap-anywhere">{title}</span
 				>
 			</button>{/snippet}</Hint
@@ -147,6 +198,10 @@
 </div>
 
 <style>
+	.toggle-stem {
+		transform-origin: center;
+		transition-property: transform;
+	}
 	.title {
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -174,9 +229,9 @@
 	/* The global reduced-motion rule keeps a 0.01 ms transition. Remove it here. */
 	@media (prefers-reduced-motion: reduce) {
 		.card,
-		.status-icon,
-		.status-icon :global(*) {
-			transition: none;
+		.card :global(*) {
+			animation: none !important;
+			transition: none !important;
 		}
 	}
 	@media (forced-colors: active) {
@@ -185,6 +240,10 @@
 		}
 		.status-icon {
 			color: CanvasText !important;
+		}
+		.toggle-icon {
+			forced-color-adjust: none;
+			stroke: CanvasText;
 		}
 	}
 </style>

@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const required: Record<string, string[]> = {
-	kanban_family_row: ['count', 'parent'],
+	kanban_subtasks_show: ['count', 'task'],
+	kanban_subtasks_hide: ['task'],
+	kanban_subtasks_group: ['task'],
 	kanban_item_context: ['context', 'parent'],
 	kanban_stage_count: ['count'],
 	kanban_stage_empty: [],
@@ -22,7 +24,12 @@ describe('Kanban locale inventory', () => {
 		const sourceKeys = Object.keys(source).filter((key) => key.startsWith('kanban_'));
 		for (const locale of ['en', 'de', 'ja', 'zh-TW']) {
 			const messages = catalog(locale);
-			for (const key of ['kanban_column_empty', 'kanban_parent']) {
+			for (const key of [
+				'kanban_column_empty',
+				'kanban_parent',
+				'kanban_family_row',
+				'kanban_subtasks_count'
+			]) {
 				expect(messages, `${locale}: ${key}`).not.toHaveProperty(key);
 			}
 			const order = Object.keys(messages);

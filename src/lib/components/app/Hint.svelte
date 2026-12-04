@@ -22,11 +22,13 @@
 		 * The target then gets no tab stop, and the hint shows on hover only.
 		 */
 		focusable?: boolean;
+		/** Keep the hint open when a click changes the control's label. */
+		keepOpenOnClick?: boolean;
 		/** Renders the target element. Spread or merge `props` on it. */
 		child: Snippet<[{ props: Record<string, unknown> }]>;
 	}
 
-	let { text, side, focusable = true, child: target }: Props = $props();
+	let { text, side, focusable = true, keepOpenOnClick = false, child: target }: Props = $props();
 
 	function triggerProps(props: Record<string, unknown>): Record<string, unknown> {
 		if (!text) return {};
@@ -37,13 +39,13 @@
 	}
 </script>
 
-<Tooltip.Root disabled={!text}>
+<Tooltip.Root disabled={!text} disableCloseOnTriggerClick={keepOpenOnClick}>
 	<Tooltip.Trigger>
 		{#snippet child({ props })}
 			{@render target({ props: triggerProps(props) })}
 		{/snippet}
 	</Tooltip.Trigger>
 	{#if text}
-		<Tooltip.Content {side}>{text}</Tooltip.Content>
+		<Tooltip.Content {side} role="tooltip">{text}</Tooltip.Content>
 	{/if}
 </Tooltip.Root>

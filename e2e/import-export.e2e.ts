@@ -58,6 +58,7 @@ test.describe('export', () => {
 	test('diagram viewer controls do not change exported plan bytes', async ({ page }) => {
 		await openExample(page);
 		const before = await readDownload(page, 'Export this plan');
+		const backupBefore = await readDownload(page, 'Back up all plans');
 		expect(before.file.schemaVersion).toBe(SCHEMA_VERSION);
 		await chooseView(page, 'route-map');
 		const routeToggle = diagramStage(page).getByRole('button', {
@@ -70,17 +71,28 @@ test.describe('export', () => {
 		).toHaveAttribute('aria-expanded', 'true');
 		await chooseView(page, 'kanban');
 		const kanbanToggle = diagramStage(page).getByRole('button', {
-			name: 'Collapse Soil preparation',
+			name: 'Show subtasks of Soil preparation (2)',
 			exact: true
 		});
-		await expect(kanbanToggle).toHaveAttribute('aria-expanded', 'true');
+		await expect(kanbanToggle).toHaveAttribute('aria-expanded', 'false');
 		await kanbanToggle.click();
 		await expect(
-			diagramStage(page).getByRole('button', { name: 'Expand Soil preparation', exact: true })
-		).toHaveAttribute('aria-expanded', 'false');
-		await diagramStage(page)
-			.getByRole('button', { name: 'Expand Soil preparation', exact: true })
-			.click();
+			diagramStage(page).getByRole('button', {
+				name: 'Hide subtasks of Soil preparation',
+				exact: true
+			})
+		).toHaveAttribute('aria-expanded', 'true');
+		for (const [item, baseline] of [
+			['Export this plan', before],
+			['Back up all plans', backupBefore]
+		] as const) {
+			const { file, text } = await readDownload(page, item);
+			expect(JSON.stringify(file)).not.toMatch(/open.?band|openParentId/i);
+			expect(text).toBe(baseline.text);
+		}
+		expect(await page.evaluate(() => localStorage.getItem('taktblatt:ui'))).not.toMatch(
+			/open.?band|openParentId/i
+		);
 		await chooseView(page, 'gantt');
 		await chooseView(page, 'kanban');
 		const preview = await openPreview(page);
