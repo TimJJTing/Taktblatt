@@ -286,6 +286,31 @@ export async function waitForOfflineReady(page: Page): Promise<void> {
 		.toBe(true);
 }
 
+/**
+ * Returns the number of paper Kanban cards that show family summary text outside their hidden
+ * accessible description. The summary must stay in the description only.
+ */
+export const visibleKanbanSummaries = (scope: Locator) =>
+	scope.evaluateAll(
+		(parts) =>
+			parts
+				.flatMap((part) => [
+					...part.querySelectorAll<HTMLElement>('[data-testid="sheet-kanban-card"]')
+				])
+				.filter((card) => {
+					const description = (card.getAttribute('aria-describedby') ?? '')
+						.split(/\s+/)
+						.map((id) => (id ? document.getElementById(id) : null));
+					const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+					for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+						if (!/\d+ (ready|blocked|done|canceled|in progress)/i.test(node.textContent ?? ''))
+							continue;
+						if (!description.some((element) => element?.contains(node))) return true;
+					}
+					return false;
+				}).length
+	);
+
 /** Checks whether the primary pointer is coarse. */
 export const isCoarse = (page: Page) =>
 	page.evaluate(() => matchMedia('(pointer: coarse)').matches);

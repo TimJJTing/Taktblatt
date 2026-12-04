@@ -32,7 +32,8 @@ import {
 	waitForOfflineReady,
 	workspaceContent,
 	workspaceTabs,
-	workspaceTabSize
+	workspaceTabSize,
+	visibleKanbanSummaries
 } from './helpers.ts';
 
 const board = (page: Page) => page.getByTestId('kanban');
@@ -2430,7 +2431,7 @@ test('paper cards use fixed inline slots and retain accessible family and child 
 	await expect(parent).toHaveAccessibleDescription(/Ready\. Subtasks ready: 1/i);
 	await expect(parent).toHaveAccessibleDescription(/1 ready.*1 canceled/i);
 	await expect(parent).toHaveAccessibleDescription(/s1.*Todo/i);
-	await expect(parent.getByTestId('sheet-kanban-card-summary')).toHaveCount(0);
+	expect(await visibleKanbanSummaries(fragments)).toBe(0);
 	await detail.click();
 	await expect(fragments.getByTestId('sheet-kanban-band-caption')).toHaveText(
 		'Subtasks of Parent with a full description'
