@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { overlayScrollbar } from '#lib/components/app/overlay-scrollbar.ts';
 	import { workspaceLayout } from '#lib/components/app/app-layout.svelte.ts';
 	import { diagramRouteTargets } from '#lib/components/diagram/diagram-layer.ts';
@@ -8,21 +7,29 @@
 	import StatusKey from '#lib/components/diagram/StatusKey.svelte';
 	import type { DiagramViewProps } from '#lib/components/diagram/view-contract.ts';
 	import { effectiveDependencyGraph, routeFocusModel } from '#lib/domain/route.ts';
-	import { GEOMETRY_MOTION_MS, motionDuration } from '#lib/motion.ts';
+	import { GEOMETRY_MOTION_EASING, GEOMETRY_MOTION_MS, motionDuration } from '#lib/motion.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { KANBAN_COLUMNS, kanbanSwimlanes } from '#lib/scene/kanban-board.ts';
 	import {
-		kanbanCurveBounds,
 		kanbanCurveIntersectsRect,
 		kanbanNodeEdges,
 		kanbanScene,
 		type KanbanCardGeometry,
 		type KanbanRect
 	} from '#lib/scene/kanban-scene.ts';
+	import {
+		KanbanGeometryCache,
+		kanbanConnectorSurfaces,
+		kanbanMotionKey,
+		kanbanMotionSnapshot,
+		selectKanbanConnectors,
+		type KanbanSurface
+	} from '#lib/scene/kanban-geometry.ts';
 	import { getEditing } from '#lib/state/editing.svelte.ts';
 	import { getWorkspace } from '#lib/state/workspace.svelte.ts';
 	import { GANTT_HEIGHT } from '#lib/state/viewer.svelte.ts';
 	import { kanbanColumnLabel } from './card-text.ts';
+	import { restoreKanbanFocus } from './kanban-focus.ts';
 	import KanbanSwimlane from './KanbanSwimlane.svelte';
 	let { class: className, onReveal }: DiagramViewProps = $props();
 	const clipId = $props.id();
@@ -70,10 +77,10 @@
 
 	const ids = $derived(rows.map((row) => row.id));
 	const targets = diagramRouteTargets(() => ids);
-	const edges = $derived(
-		kanbanNodeEdges(ws.index, new Set(ids), (id) => ws.index.byId.get(id)?.parentId ?? null)
-	);
 	const graph = $derived(effectiveDependencyGraph(ws.index));
+	const edges = $derived(
+		kanbanNodeEdges(ws.index, new Set(ids), (id) => ws.index.byId.get(id)?.parentId ?? null, graph)
+	);
 	const route = $derived(routeFocusModel(graph, ws.index, rows, edges, editing.routeId));
 	const dimmed = $derived(
 		new Set(
@@ -87,8 +94,7 @@
 	let strip: HTMLDivElement;
 	let content: HTMLDivElement;
 	let bands = $state.raw<{ id: string; box: KanbanRect }[]>([]);
-	type Surface = { id: string; kind: 'band' | 'card'; box: KanbanRect; ground: string };
-	let surfaces = $state.raw<Surface[]>([]);
+	let surfaces = $state.raw<KanbanSurface[]>([]);
 	let geometry = $state.raw(new Map<string, KanbanCardGeometry>());
 	let viewport = $state.raw<KanbanRect>({ x: 0, y: 0, w: 0, h: 0 });
 	let connectorEdges = $state.raw<typeof edges>([]);
@@ -114,28 +120,16 @@
 	]);
 	const surfaceClipId = (id: string) => `${clipId}-surface-${encodeURIComponent(id)}`;
 	type CardNode = { node: HTMLElement; dot: HTMLElement; parentId?: string };
-	let cardNodes = new SvelteMap<string, CardNode>();
-	let bandNodes = new Map<string, HTMLElement>();
-	let cachedGeometry = new SvelteMap<string, KanbanCardGeometry>();
-	let cachedBands = new SvelteMap<string, KanbanRect>();
+	const cache = new KanbanGeometryCache<CardNode, HTMLElement, Animation>();
 	let connectorIds = new Set<string>();
 	let surfaceIds: string[] = [];
 	let bandIds: string[] = [];
 	let motionReach = { x: 0, y: 0 };
-	const overlap = (a: KanbanRect, b: KanbanRect) =>
-		a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y;
-	const swept = (box: KanbanRect): KanbanRect => ({
-		x: box.x - motionReach.x,
-		y: box.y - motionReach.y,
-		w: box.w + motionReach.x * 2,
-		h: box.h + motionReach.y * 2
-	});
 	let frame = 0;
 	let motionFrame = 0;
-	const animations = new SvelteMap<string, Animation>();
 	function sampleMotion() {
 		measureConnectors();
-		if (animations.size) motionFrame = requestAnimationFrame(sampleMotion);
+		if (cache.animations.size) motionFrame = requestAnimationFrame(sampleMotion);
 	}
 	let scrollTop = $state(0);
 	/** Scrolling moves the clip window through the cached content geometry. */
@@ -145,7 +139,7 @@
 		const base = content.getBoundingClientRect();
 		const v = vertical.getBoundingClientRect();
 		const h = strip.getBoundingClientRect();
-		const heading = content.querySelector<HTMLElement>('[data-testid="kanban-heading"]');
+		const heading = content.querySelector<HTMLElement>('[data-kanban-heading]');
 		const left =
 			Math.max(v.left, h.left) + parseFloat(getComputedStyle(strip).scrollPaddingInlineStart);
 		const top = Math.max(v.top, h.top) + (heading?.offsetHeight ?? 0);
@@ -159,9 +153,9 @@
 	function scrollViewport() {
 		updateViewport();
 		selectConnectors();
-		geometry = new Map([...connectorIds].map((id) => [id, cachedGeometry.get(id)!]));
+		geometry = new Map([...connectorIds].map((id) => [id, cache.cards.get(id)!]));
 		const nextBands = bandIds.flatMap((id) => {
-			const box = cachedBands.get(id);
+			const box = cache.bands.get(id);
 			return box ? [{ id, box }] : [];
 		});
 		bands = nextBands;
@@ -186,78 +180,51 @@
 	}
 	/** Select swept candidates on layout, route or clip changes, outside the motion sampler. */
 	function selectConnectors() {
-		const nextIds = new SvelteSet<string>();
-		const eligible = (id: string) => {
-			const card = cachedGeometry.get(id);
-			return card && overlap(swept(card.box), viewport);
-		};
-		connectorEdges = edges.filter((edge) => {
-			if (
-				!route.active ||
-				!route.litLineKeys.has(edge.key) ||
-				!eligible(edge.from) ||
-				!eligible(edge.to)
-			)
-				return false;
-			nextIds.add(edge.from);
-			nextIds.add(edge.to);
-			return true;
-		});
-		for (const [id, card] of cachedGeometry) {
-			if (card.parentId && eligible(id) && eligible(card.parentId)) {
-				nextIds.add(id);
-				nextIds.add(card.parentId);
-			}
-		}
-		connectorIds = nextIds;
-		const preview = kanbanScene({
-			edges: connectorEdges,
+		const selected = selectKanbanConnectors({
+			edges,
 			route,
-			cards: new Map([...nextIds].map((id) => [id, cachedGeometry.get(id)!])),
-			viewport: swept(viewport)
+			cards: cache.cards,
+			bandIds: [...cache.bandNodes.keys()],
+			viewport,
+			motionReach
 		});
-		const bounds = [...preview.paths, ...preview.familyPaths].map((path) =>
-			swept(kanbanCurveBounds(path, 2))
-		);
-		surfaceIds = bounds.length
-			? [...cachedGeometry]
-					.filter(([, card]) => bounds.some((bound) => overlap(swept(card.box), bound)))
-					.map(([id]) => id)
-			: [];
-		bandIds = bounds.length ? [...bandNodes.keys()] : [];
+		connectorEdges = selected.edges;
+		connectorIds = selected.ids;
+		surfaceIds = selected.surfaceIds;
+		bandIds = selected.bandIds;
 	}
 	/** Sample only connector endpoints and possible crossing surfaces during motion. */
 	function measureConnectors() {
 		if (!content?.isConnected) return;
 		updateViewport();
-		const next = new SvelteMap<string, KanbanCardGeometry>();
 		if (!connectorIds.size) {
-			if (geometry.size) geometry = next;
+			if (geometry.size) geometry = new Map();
 			if (surfaces.length) surfaces = [];
 			if (bands.length) bands = [];
 			return;
 		}
 		const base = content.getBoundingClientRect();
-		for (const id of connectorIds) {
-			const card = cardNodes.get(id);
-			if (card?.node.isConnected) {
+		const next = new Map(
+			[...connectorIds].flatMap((id) => {
+				const card = cache.cardNodes.get(id);
+				if (!card?.node.isConnected) return [];
 				const measured = readCard(card, base);
-				next.set(id, measured);
-				cachedGeometry.set(id, measured);
-			}
-		}
+				cache.cards.set(id, measured);
+				return [[id, measured] as const];
+			})
+		);
 		const nextBands = bandIds.flatMap((id) => {
-			const node = bandNodes.get(id);
+			const node = cache.bandNodes.get(id);
 			if (!node?.isConnected || !node.firstElementChild) return [];
 			const box = contentRect(node.getBoundingClientRect(), base);
-			cachedBands.set(id, box);
+			cache.bands.set(id, box);
 			return [{ id, box }];
 		});
 		for (const id of surfaceIds) {
-			const card = cardNodes.get(id);
-			const cached = cachedGeometry.get(id);
+			const card = cache.cardNodes.get(id);
+			const cached = cache.cards.get(id);
 			if (!card?.node.isConnected || !cached || next.has(id)) continue;
-			cachedGeometry.set(id, {
+			cache.cards.set(id, {
 				...cached,
 				box: contentRect(card.node.getBoundingClientRect(), base)
 			});
@@ -266,62 +233,51 @@
 		surfaces = connectorSurfaces(nextBands);
 		geometry = next;
 	}
-	function connectorSurfaces(nextBands: { id: string; box: KanbanRect }[]): Surface[] {
-		const nextSurfaces: Surface[] = nextBands.map(({ id, box }) => ({
-			id: `band:${id}`,
-			kind: 'band',
-			box,
-			ground: 'var(--muted)'
-		}));
-		for (const id of surfaceIds) {
-			const card = cardNodes.get(id);
-			const measured = cachedGeometry.get(id);
-			if (!card?.node.isConnected || !measured) continue;
-			const band = nextBands.find(({ id }) => id === card.parentId);
-			const box = { ...measured.box };
-			if (band) {
-				const right = Math.min(box.x + box.w, band.box.x + band.box.w);
-				const bottom = Math.min(box.y + box.h, band.box.y + band.box.h);
-				box.x = Math.max(box.x, band.box.x);
-				box.y = Math.max(box.y, band.box.y);
-				box.w = Math.max(0, right - box.x);
-				box.h = Math.max(0, bottom - box.y);
-			}
-			if (box.w && box.h)
-				nextSurfaces.push({ id: `card:${id}`, kind: 'card', box, ground: 'var(--background)' });
-		}
-		return nextSurfaces;
+	function connectorSurfaces(nextBands: { id: string; box: KanbanRect }[]): KanbanSurface[] {
+		return kanbanConnectorSurfaces(
+			nextBands,
+			new Map(
+				surfaceIds.flatMap((id) => {
+					const card = cache.cardNodes.get(id);
+					const measured = cache.cards.get(id);
+					return card?.node.isConnected && measured ? [[id, measured] as const] : [];
+				})
+			)
+		);
 	}
 	function measureNow() {
 		if (!content?.isConnected) return;
 		updateViewport();
 		const base = content.getBoundingClientRect();
-		cardNodes = new SvelteMap();
-		cachedGeometry = new SvelteMap();
+		cache.cardNodes.clear();
+		cache.cards.clear();
 		for (const node of content.querySelectorAll<HTMLElement>('[data-diagram-task]')) {
 			const dot = node.querySelector<HTMLElement>('[data-diagram-station]');
 			if (!dot) continue;
 			const card = { node, dot, parentId: node.dataset.diagramParent };
-			cardNodes.set(node.dataset.diagramTask!, card);
-			cachedGeometry.set(node.dataset.diagramTask!, readCard(card, base));
+			cache.cardNodes.set(node.dataset.diagramTask!, card);
+			cache.cards.set(node.dataset.diagramTask!, readCard(card, base));
 		}
-		bandNodes = new Map(
-			[...content.querySelectorAll<HTMLElement>('[data-testid="kanban-band"]')]
+		cache.bandNodes = new Map(
+			[...content.querySelectorAll<HTMLElement>('[data-kanban-band]')]
 				.filter((node) => node.firstElementChild)
 				.map((node) => [node.dataset.parent!, node])
 		);
-		cachedBands = new SvelteMap(
-			[...bandNodes].map(([id, node]) => [id, contentRect(node.getBoundingClientRect(), base)])
+		cache.bands = new Map(
+			[...cache.bandNodes].map(([id, node]) => [
+				id,
+				contentRect(node.getBoundingClientRect(), base)
+			])
 		);
 		selectConnectors();
 		measureConnectors();
 	}
 	function measure() {
 		// The motion sampler already owns the necessary reads until all moves settle.
-		if (animations.size) return;
+		if (cache.animations.size) return;
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(() => {
-			if (animations.size) measureConnectors();
+			if (cache.animations.size) measureConnectors();
 			else {
 				motionReach = { x: 0, y: 0 };
 				measureNow();
@@ -355,17 +311,15 @@
 				measure();
 		});
 		mutations.observe(content, { childList: true, subtree: true });
-		window.addEventListener('resize', measure);
 		measure();
 		return () => {
 			motionRevision++;
 			observer.disconnect();
 			mutations.disconnect();
-			window.removeEventListener('resize', measure);
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(motionFrame);
-			for (const animation of animations.values()) animation.cancel();
-			animations.clear();
+			for (const animation of cache.animations.values()) animation.cancel();
+			cache.animations.clear();
 		};
 	});
 	function revealCard(control: HTMLElement) {
@@ -439,14 +393,9 @@
 	let previous = untrack(columnIds);
 	let planId = untrack(() => ws.plan.id);
 	let motionRevision = 0;
-	const bandSelector = '[data-testid="kanban-band"]';
-	const movingSelector = `[data-testid="kanban-swimlane"], ${bandSelector}, [data-row], [data-diagram-task]`;
-	function motionKey(node: HTMLElement): string {
-		if (node.dataset.diagramTask) return `task:${node.dataset.diagramTask}`;
-		if (node.dataset.parent) return `band:${node.dataset.parent}`;
-		if (node.dataset.row) return `row:${node.dataset.row}`;
-		return `lane:${node.dataset.stage}`;
-	}
+	const bandSelector = '[data-kanban-band]';
+	const movingSelector = `[data-kanban-lane], ${bandSelector}, [data-row], [data-diagram-task]`;
+	const motionKey = (node: HTMLElement) => kanbanMotionKey(node.dataset);
 	/** Read content coordinates so reveal scrolling does not become a card move. */
 	function motionPosition(node: HTMLElement, origin: DOMRect): { x: number; y: number } {
 		const box = node.getBoundingClientRect();
@@ -462,8 +411,7 @@
 		const revision = ++motionRevision;
 		const duration = motionDuration(GEOMETRY_MOTION_MS);
 		const origin = strip.getBoundingClientRect();
-		const before = new SvelteMap<string, { x: number; y: number }>();
-		const heights = new SvelteMap<string, number>();
+		const { before, heights } = kanbanMotionSnapshot();
 		for (const node of root.querySelectorAll<HTMLElement>(movingSelector)) {
 			if (node.matches(bandSelector)) {
 				const box = node.getBoundingClientRect();
@@ -479,8 +427,8 @@
 				if (duration) node.style.height = `${heights.get(motionKey(node)) ?? 0}px`;
 				else node.style.removeProperty('height');
 			}
-			for (const animation of animations.values()) animation.cancel();
-			animations.clear();
+			for (const animation of cache.animations.values()) animation.cancel();
+			cache.animations.clear();
 		});
 		tick().then(() => {
 			if (!root?.isConnected || !strip || revision !== motionRevision) return;
@@ -507,13 +455,13 @@
 				}
 				const animation = node.animate([{ height: `${from}px` }, { height: `${to}px` }], {
 					duration,
-					easing: 'ease-out',
+					easing: GEOMETRY_MOTION_EASING,
 					fill: 'both'
 				});
-				animations.set(key, animation);
+				cache.animations.set(key, animation);
 				animation.onfinish = () => {
-					if (animations.get(key) !== animation) return;
-					animations.delete(key);
+					if (cache.animations.get(key) !== animation) return;
+					cache.animations.delete(key);
 					node.style.removeProperty('height');
 					animation.cancel();
 					measure();
@@ -521,7 +469,7 @@
 					if (active instanceof HTMLElement && root?.contains(active)) revealCard(active);
 				};
 				animation.oncancel = () => {
-					if (animations.get(key) === animation) animations.delete(key);
+					if (cache.animations.get(key) === animation) cache.animations.delete(key);
 				};
 			}
 			const nodes = [...root.querySelectorAll<HTMLElement>(movingSelector)];
@@ -553,12 +501,12 @@
 						{ left: `${x}px`, top: `${y}px` },
 						{ left: '0px', top: '0px' }
 					],
-					{ duration, easing: 'ease-out' }
+					{ duration, easing: GEOMETRY_MOTION_EASING }
 				);
-				animations.set(key, animation);
+				cache.animations.set(key, animation);
 				const finish = () => {
-					if (animations.get(key) !== animation) return;
-					animations.delete(key);
+					if (cache.animations.get(key) !== animation) return;
+					cache.animations.delete(key);
 					measure();
 					const active = document.activeElement;
 					if (active instanceof HTMLElement && root?.contains(active)) {
@@ -568,7 +516,7 @@
 				};
 				animation.onfinish = finish;
 				animation.oncancel = () => {
-					if (animations.get(key) === animation) animations.delete(key);
+					if (cache.animations.get(key) === animation) cache.animations.delete(key);
 					measure();
 				};
 			}
@@ -584,7 +532,7 @@
 		const card = active?.closest<HTMLElement>('[data-diagram-task]');
 		const id = card?.dataset.diagramTask;
 		const station = !!active?.hasAttribute('data-route-touch');
-		const toggle = active?.dataset.testid === 'kanban-subtasks-toggle';
+		const toggle = active?.hasAttribute('data-kanban-toggle');
 		const old = previous;
 		previous = current;
 		if (planId !== nextPlan) {
@@ -598,22 +546,14 @@
 		if (priorColumn < 0) return;
 		const nextIds = current.flat();
 		if (nextIds.includes(id)) {
-			tick().then(() => {
-				const currentFocus = document.activeElement;
-				// The stage can restore the main action before this view restores the station or toggle.
-				const stageFallback =
-					!active?.isConnected &&
-					currentFocus instanceof HTMLElement &&
-					currentFocus.dataset.diagramLabel === id;
-				if (currentFocus !== active && currentFocus !== document.body && !stageFallback) return;
-				const control = root.querySelector<HTMLElement>(
-					`[data-diagram-task="${CSS.escape(id)}"] ${station ? '[data-route-touch]' : toggle ? '[data-testid="kanban-subtasks-toggle"]' : '[data-diagram-label]'}`
-				);
-				if (!control) return;
-				control.focus({ preventScroll: true });
-				// Reveal the restored control, which can be the station of a card taller than the region.
-				revealCard(control);
-			});
+			restoreKanbanFocus(
+				active,
+				() =>
+					root.querySelector<HTMLElement>(
+						`[data-diagram-task="${CSS.escape(id)}"] ${station ? '[data-route-touch]' : toggle ? '[data-kanban-toggle]' : '[data-diagram-label]'}`
+					),
+				{ taskId: id, onRestore: revealCard }
+			);
 		}
 	});
 </script>
@@ -625,6 +565,7 @@
 	class="relative flex min-h-21 min-w-0 flex-1 flex-col rounded-md border bg-background {className ??
 		''}"
 	data-testid="kanban"
+	data-kanban
 	style:max-height="{(workspaceLayout.split ? GANTT_HEIGHT.max : GANTT_HEIGHT.narrowMax) * 100}dvh"
 	onfocusin={revealFocused}
 >
@@ -666,6 +607,7 @@
 						<h3
 							class="flex h-10 min-w-0 items-center justify-between gap-1 px-2 text-sm font-semibold"
 							data-testid="kanban-heading"
+							data-kanban-heading
 							data-column={column.id}
 						>
 							{kanbanColumnLabel(column.id)} <span data-testid="kanban-count">{column.count}</span>
@@ -796,7 +738,7 @@
 </div>
 
 <style>
-	:global([data-testid='kanban'] > [data-overlay-scrollbar]:has([data-overlay-thumb='x'])) {
+	:global([data-kanban] > [data-overlay-scrollbar]:has([data-overlay-thumb='x'])) {
 		top: 0 !important;
 		height: 100% !important;
 	}

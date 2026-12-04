@@ -513,37 +513,70 @@ test('animates later rows and swimlanes through band changes and retargets witho
 		const lane = root.querySelectorAll<HTMLElement>('[data-testid="kanban-swimlane"]')[1]!;
 		const position = () => [row.getBoundingClientRect().top, lane.getBoundingClientRect().top];
 		const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-		const sample = async (id: string) => {
-			const values = [position()];
-			button(id).click();
-			let stable = 0;
-			for (let i = 0; i < 180 && stable < 4; i++) {
-				await frame();
-				const next = position();
-				stable = next.every((value, index) => Math.abs(value - values.at(-1)![index]!) < 0.01)
-					? stable + 1
-					: 0;
-				values.push(next);
+		const originalAnimate = Element.prototype.animate;
+		let captured: Animation[] = [];
+		let heightCreated: (() => void) | undefined;
+		// Pause each move at creation so frame speed cannot finish it before sampling.
+		Element.prototype.animate = function (keyframes, options) {
+			const animation = originalAnimate.call(this, keyframes, options);
+			const end = animation.effect!.getComputedTiming().endTime;
+			if (root.contains(this) && typeof end === 'number' && end > 0 && Number.isFinite(end)) {
+				animation.pause();
+				animation.currentTime = 0;
+				captured.push(animation);
+				if (
+					this.matches('[data-testid="kanban-band"]') &&
+					(animation.effect as KeyframeEffect).getKeyframes().some((frame) => 'height' in frame)
+				)
+					heightCreated?.();
 			}
+			return animation;
+		};
+		const begin = async (id: string) => {
+			captured = [];
+			const ready = new Promise<void>((resolve) => (heightCreated = resolve));
+			button(id).click();
+			await ready;
+			await frame();
+			await frame();
+			return captured;
+		};
+		const step = async (animations: Animation[], fraction: number) => {
+			for (const animation of animations) {
+				if (animation.playState === 'idle') continue;
+				const end = animation.effect!.getComputedTiming().endTime;
+				if (typeof end === 'number' && Number.isFinite(end)) animation.currentTime = end * fraction;
+			}
+			await frame();
+			await frame();
+			return position();
+		};
+		const samplePhase = async (animations: Animation[]) => {
+			const values = [];
+			for (const fraction of [0, 0.25, 0.5, 0.75, 1]) values.push(await step(animations, fraction));
+			for (const animation of animations) if (animation.playState !== 'idle') animation.finish();
+			await frame();
+			await frame();
+			values.push(position());
 			return values;
 		};
-		const opening = await sample('P');
-		const replacement = await sample('Q');
-		const closing = await sample('Q');
-		button('P').click();
-		const start = position();
-		let before = start;
-		for (let i = 0; i < 180; i++) {
-			await frame();
-			before = position();
-			if (before[0]! > start[0]! + 1) break;
+		try {
+			const opening = await samplePhase(await begin('P'));
+			const replacement = await samplePhase(await begin('Q'));
+			const closing = await samplePhase(await begin('Q'));
+			const start = position();
+			const reopening = await begin('P');
+			const before = await step(reopening, 0.5);
+			const interrupted = await begin('Q');
+			const after = position();
+			const retargeted = await samplePhase(interrupted);
+			return { opening, replacement, closing, start, before, after, retargeted };
+		} finally {
+			Element.prototype.animate = originalAnimate;
+			for (const animation of captured) if (animation.playState !== 'idle') animation.finish();
 		}
-		button('Q').click();
-		await Promise.resolve();
-		const after = position();
-		return { opening, replacement, closing, start, before, after };
 	});
-	for (const samples of [result.opening, result.replacement, result.closing]) {
+	for (const samples of [result.opening, result.replacement, result.closing, result.retargeted]) {
 		for (const axis of [0, 1]) {
 			const start = samples[0]![axis]!;
 			const end = samples.at(-1)![axis]!;

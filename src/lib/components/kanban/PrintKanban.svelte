@@ -17,7 +17,7 @@
 		cardOwners,
 		cardReadinessText,
 		kanbanColumnLabel,
-		kanbanTaskContext
+		kanbanCardContext
 	} from './card-text.ts';
 
 	let { segment, from, to }: DiagramPaperProps = $props();
@@ -35,12 +35,9 @@
 		summary: string
 	): string {
 		const readiness = cardReadinessText(card.readiness);
-		const context = kanbanTaskContext(card, card.status === 'canceled' ? null : card.column, intl);
 		return joinList(
 			[
-				card.parentId
-					? m.kanban_item_context({ parent: card.parentTitle || m.task_untitled(), context })
-					: context,
+				kanbanCardContext(card, intl),
 				...(summary ? [summary] : []),
 				m.kanban_card_description({ owners, dates, readiness })
 			],

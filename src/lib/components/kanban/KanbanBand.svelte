@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import type { Action } from 'svelte/action';
 	import { fade } from 'svelte/transition';
 	import { getDiagramLayer } from '#lib/components/diagram/diagram-layer.ts';
 	import { GEOMETRY_MOTION_MS, motionDuration } from '#lib/motion.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { KanbanBand } from '#lib/scene/kanban-board.ts';
+	import { kanbanRowKey } from '#lib/scene/kanban-geometry.ts';
+	import { restoreKanbanFocus } from './kanban-focus.ts';
 	import KanbanRow from './KanbanRow.svelte';
 
 	let {
@@ -36,20 +37,7 @@
 					: undefined;
 			// Capture the shared resolver before the outgoing band loses focus.
 			const resolve = taskId ? layer.returnFocus?.(taskId, null) : undefined;
-			if (resolve)
-				void tick().then(() => {
-					if (document.activeElement === active || document.activeElement === document.body)
-						resolve()?.focus({ preventScroll: true });
-				});
-			content.inert = true;
-			content.setAttribute('aria-hidden', 'true');
-			content.removeAttribute('role');
-			content.removeAttribute('aria-label');
-		} else {
-			content.inert = false;
-			content.removeAttribute('aria-hidden');
-			content.setAttribute('role', 'group');
-			content.setAttribute('aria-label', label);
+			if (resolve) restoreKanbanFocus(active, resolve);
 		}
 	});
 </script>
@@ -58,8 +46,10 @@
 	{id}
 	class="band relative min-w-0 overflow-hidden bg-muted"
 	data-testid="kanban-band"
+	data-kanban-band
 	data-parent={band.parentId}
 	data-expanded={expanded}
+	inert={!expanded}
 	aria-hidden={expanded ? undefined : 'true'}
 >
 	{#if expanded}
@@ -70,10 +60,10 @@
 			class="band-content"
 			transition:fade={{ duration: motionDuration(GEOMETRY_MOTION_MS) }}
 		>
-			{#each band.rows as row, ordinal (ordinal)}
+			{#each band.rows as row (kanbanRowKey(row))}
 				<KanbanRow
 					{row}
-					rowId={`band:${band.parentId}:${ordinal}`}
+					rowId={`band:${band.parentId}:${kanbanRowKey(row)}`}
 					band
 					{dimmed}
 					{target}

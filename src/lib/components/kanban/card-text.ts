@@ -35,6 +35,13 @@ export function kanbanTaskContext(
 	});
 }
 
+export function kanbanCardContext(card: KanbanCard, locale: string): string {
+	const context = kanbanTaskContext(card, card.status === 'canceled' ? null : card.column, locale);
+	return card.parentId
+		? m.kanban_item_context({ parent: card.parentTitle || m.task_untitled(), context })
+		: context;
+}
+
 export function cardDates(card: KanbanCard, locale: string): string {
 	if (!card.start && !card.end) return m.gantt_no_dates();
 	const value = formatRangeDisplay(card.start, card.end, locale);

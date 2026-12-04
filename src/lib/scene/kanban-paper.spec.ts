@@ -122,7 +122,7 @@ describe('Kanban paper items', () => {
 		expect(result.repeat.columns.map(({ count }) => count)).toEqual([0, 2, 1, 1]);
 	});
 
-	it('selects each parent band independently and omits all child rows when detail is off', () => {
+	it('selects each parent band independently and omits all subtask bands when detail is off', () => {
 		const board = paperBoard();
 		const selected = kanbanPaperItems(board, (id) => id === 'P');
 		expect(selected.items.map((item) => item.kind)).toEqual([

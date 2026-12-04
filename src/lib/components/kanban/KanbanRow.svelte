@@ -33,8 +33,9 @@
 >
 	{#each KANBAN_COLUMNS as column, columnIndex (column)}
 		{@const card = row[column]}
-		<div
-			role="presentation"
+		<li
+			role={card ? undefined : 'presentation'}
+			aria-hidden={card ? undefined : 'true'}
 			class="min-w-0 py-1 ps-2 pe-1"
 			style:grid-column={columnIndex + 1}
 			data-testid="kanban-row-cell"
@@ -42,19 +43,17 @@
 		>
 			{#if card}
 				{#key card.id}
-					<li class="min-w-0">
-						<KanbanCard
-							{card}
-							dimmed={dimmed.has(card.id)}
-							{target}
-							{onNavigate}
-							expanded={openParentId === card.id}
-							controls={bandId?.(card.id)}
-							onToggle={() => onToggle?.(card.id)}
-						/>
-					</li>
+					<KanbanCard
+						{card}
+						dimmed={dimmed.has(card.id)}
+						{target}
+						{onNavigate}
+						expanded={openParentId === card.id}
+						controls={bandId?.(card.id)}
+						onToggle={() => onToggle?.(card.id)}
+					/>
 				{/key}
 			{/if}
-		</div>
+		</li>
 	{/each}
 </ul>

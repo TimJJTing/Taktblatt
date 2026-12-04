@@ -404,7 +404,7 @@ describe('swimlane keyboard navigation', () => {
 	});
 });
 
-describe('family focus recovery', () => {
+describe('subtask band focus recovery', () => {
 	it('returns to the parent after deleting an item in its dialog', async () => {
 		const { board, action } = await mount(isolatedParent(), true);
 		await openBand(board, 'P');
@@ -514,7 +514,8 @@ describe('swimlane signs and order', () => {
 			'in_progress',
 			'done'
 		]);
-		expect(slots.map((slot) => slot.querySelectorAll('li').length)).toEqual([0, 1, 0, 1]);
+		const listItems = page.elementLocator(parentRow).getByRole('listitem').elements();
+		expect(slots.map((slot) => listItems.includes(slot))).toEqual([false, true, false, true]);
 		const bandRows = [...band.querySelectorAll<HTMLElement>('[data-testid="kanban-band-row"]')];
 		expect(bandRows).toHaveLength(2);
 		for (const row of bandRows) {

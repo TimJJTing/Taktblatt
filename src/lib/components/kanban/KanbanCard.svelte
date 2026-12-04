@@ -13,7 +13,7 @@
 	import type { KanbanCard } from '#lib/scene/kanban-board.ts';
 	import { getEditing } from '#lib/state/editing.svelte.ts';
 	import { uiIntl } from '#lib/ui-language.ts';
-	import { cardDates, cardOwners, cardReadinessText, kanbanTaskContext } from './card-text.ts';
+	import { cardDates, cardOwners, cardReadinessText, kanbanCardContext } from './card-text.ts';
 	interface Props {
 		card: KanbanCard;
 		dimmed: boolean;
@@ -44,15 +44,12 @@
 			? m.kanban_subtasks_hide({ task: title })
 			: m.kanban_subtasks_show({ task: title, count })
 	);
-	const context = $derived(
-		kanbanTaskContext(card, card.status === 'canceled' ? null : card.column, intl)
-	);
+	const context = $derived(kanbanCardContext(card, intl));
+	const paintDuration = $derived(motionDuration(150));
 	const label = $derived(
 		m.kanban_card_action({
 			task: title,
-			context: card.parentId
-				? m.kanban_item_context({ parent: card.parentTitle || m.task_untitled(), context })
-				: context
+			context
 		})
 	);
 	const level = $derived(markColorLevel('todo', 'line', dimmed));
@@ -69,9 +66,9 @@
 	role="group"
 	class="card relative grid min-w-0 gap-1 rounded-md border bg-background p-2 text-sm"
 	style:--kanban-mix="{level}%"
-	style:--kanban-paint-duration="{motionDuration(150)}ms"
+	style:--kanban-paint-duration="{paintDuration}ms"
 	data-dimmed={dimmed}
-	style:transition-duration="{motionDuration(150)}ms"
+	style:transition-duration="{paintDuration}ms"
 	data-diagram-task={card.id}
 	data-diagram-parent={card.parentId}
 	data-testid="kanban-card"
@@ -116,6 +113,7 @@
 						aria-expanded={expanded}
 						aria-controls={controls}
 						data-testid="kanban-subtasks-toggle"
+						data-kanban-toggle
 					>
 						<svg
 							class="toggle-icon size-3 shrink-0"
@@ -130,7 +128,7 @@
 								d="M6 2v8"
 								class="toggle-stem"
 								style:transform={expanded ? 'scaleY(0)' : 'scaleY(1)'}
-								style:transition-duration="{motionDuration(150)}ms"
+								style:transition-duration="{paintDuration}ms"
 							/>
 						</svg>
 						<span class="min-w-0 truncate" class:invisible={expanded} aria-hidden="true"
@@ -246,12 +244,12 @@
 	.card :global(.ready-dot) {
 		transition: background-color var(--kanban-paint-duration);
 	}
-	/* The global reduced-motion rule keeps a 0.01 ms transition. Remove it here. */
+	/* Override the global 0.01 ms duration with the shared reduced-motion duration. */
 	@media (prefers-reduced-motion: reduce) {
 		.card,
 		.card :global(*) {
 			animation: none !important;
-			transition: none !important;
+			transition-duration: var(--kanban-paint-duration) !important;
 		}
 	}
 	@media (forced-colors: active) {

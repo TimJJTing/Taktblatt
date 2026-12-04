@@ -4,6 +4,7 @@
 	import { stageColorVar } from '#lib/components/plan/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { KANBAN_COLUMNS, type KanbanLane } from '#lib/scene/kanban-board.ts';
+	import { kanbanRowKey } from '#lib/scene/kanban-geometry.ts';
 	import KanbanBand from './KanbanBand.svelte';
 	import KanbanRow from './KanbanRow.svelte';
 
@@ -34,6 +35,7 @@
 	role="group"
 	aria-label={m.kanban_stage_group({ badge, stage: lane.stageTitle })}
 	data-testid="kanban-swimlane"
+	data-kanban-lane
 	data-stage={lane.stageId}
 >
 	<div
@@ -58,10 +60,10 @@
 		</p>
 	</div>
 	<div class="col-start-2 col-end-6 min-w-0">
-		{#each lane.rows as row, ordinal (ordinal)}
+		{#each lane.rows as row (kanbanRowKey(row))}
 			<KanbanRow
 				{row}
-				rowId={`lane:${lane.stageId}:${ordinal}`}
+				rowId={`lane:${lane.stageId}:${kanbanRowKey(row)}`}
 				{dimmed}
 				{target}
 				{onNavigate}

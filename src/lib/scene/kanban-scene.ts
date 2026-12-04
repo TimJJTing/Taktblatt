@@ -28,8 +28,14 @@ export interface KanbanFamilyPath extends KanbanCurve {
 	parent: string;
 	child: string;
 }
-function intersects(a: KanbanRect, b: KanbanRect) {
-	return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+export function kanbanRectsIntersect(
+	a: KanbanRect,
+	b: KanbanRect,
+	edges: 'inclusive' | 'strict'
+): boolean {
+	return edges === 'inclusive'
+		? a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
+		: a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 /** Control points for one or more continuous cubic segments. */
 function cubic(points: KanbanPoint[]): KanbanCurve {
@@ -186,7 +192,7 @@ export function kanbanCurveIntersectsRect(
 }
 export function kanbanScene(input: {
 	edges: readonly EdgeRef[];
-	route: ReturnType<typeof routeFocusModel>;
+	route: Pick<ReturnType<typeof routeFocusModel>, 'active' | 'litLineKeys'>;
 	cards: ReadonlyMap<string, KanbanCardGeometry>;
 	viewport: KanbanRect;
 }): {
@@ -199,7 +205,12 @@ export function kanbanScene(input: {
 			if (!input.route.litLineKeys.has(edge.key)) continue;
 			const a = input.cards.get(edge.from),
 				b = input.cards.get(edge.to);
-			if (!a || !b || !intersects(a.box, input.viewport) || !intersects(b.box, input.viewport))
+			if (
+				!a ||
+				!b ||
+				!kanbanRectsIntersect(a.box, input.viewport, 'strict') ||
+				!kanbanRectsIntersect(b.box, input.viewport, 'strict')
+			)
 				continue;
 			paths.push({
 				...edge,
@@ -216,7 +227,11 @@ export function kanbanScene(input: {
 	for (const [child, card] of input.cards) {
 		if (!card.parentId) continue;
 		const parent = input.cards.get(card.parentId);
-		if (!parent || !intersects(parent.box, input.viewport) || !intersects(card.box, input.viewport))
+		if (
+			!parent ||
+			!kanbanRectsIntersect(parent.box, input.viewport, 'strict') ||
+			!kanbanRectsIntersect(card.box, input.viewport, 'strict')
+		)
 			continue;
 		familyPaths.push({
 			key: lineKey(card.parentId, child),
@@ -236,7 +251,8 @@ export function kanbanScene(input: {
 export function kanbanNodeEdges(
 	index: TaskIndex,
 	visibleIds: ReadonlySet<string>,
-	proxy: (taskId: string) => string | null
+	proxy: (taskId: string) => string | null,
+	graph = effectiveDependencyGraph(index)
 ): EdgeRef[] {
 	const visibleId = (id: string): string | null => {
 		if (visibleIds.has(id)) return id;
@@ -244,7 +260,7 @@ export function kanbanNodeEdges(
 		return parent !== null && visibleIds.has(parent) ? parent : null;
 	};
 	const edges = new Map<string, EdgeRef>();
-	for (const [from, to] of effectiveDependencyGraph(index).pairs) {
+	for (const [from, to] of graph.pairs) {
 		const fromNode = visibleId(from);
 		const toNode = visibleId(to);
 		if (fromNode === null || toNode === null || fromNode === toNode) continue;

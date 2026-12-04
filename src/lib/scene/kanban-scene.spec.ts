@@ -7,6 +7,7 @@ import { KANBAN_COLUMNS, kanbanSwimlanes } from './kanban-board.ts';
 import { isolatedParent, kanbanTask, unrelatedCycle } from './kanban-fixtures.test-helper.ts';
 import {
 	kanbanNodeEdges,
+	kanbanRectsIntersect,
 	kanbanScene,
 	kanbanCurveIntersectsRect,
 	type KanbanCardGeometry,
@@ -331,7 +332,7 @@ describe('Kanban node edges (AC-21)', () => {
 		expect(omitted).toEqual([edge('A', 'C')]);
 	});
 
-	it('preserves inherited cycle flags for expanded and collapsed families', () => {
+	it('preserves inherited cycle flags for open and closed bands', () => {
 		const plan = makePlan([
 			kanbanTask('P', { dependsOn: ['X'] }),
 			kanbanTask('C', { parentId: 'P' }),
@@ -462,5 +463,16 @@ describe('Kanban node edges (AC-21)', () => {
 		expect(expanded.route.active).toBe(true);
 		for (const id of ['P', 'U']) expect(expanded.route.onRouteRowIds.has(id)).toBe(false);
 		expect(expanded.result.paths.map((path) => path.key)).toEqual([lineKey('C1', 'C2')]);
+	});
+});
+
+describe('Kanban rectangle intersection', () => {
+	it('keeps touching candidates inclusive but painted endpoint visibility strict', () => {
+		const a = { x: 0, y: 0, w: 20, h: 20 };
+		const b = { x: 20, y: 10, w: 20, h: 20 };
+		expect(kanbanRectsIntersect(a, b, 'inclusive')).toBe(true);
+		expect(kanbanRectsIntersect(a, b, 'strict')).toBe(false);
+		expect(kanbanRectsIntersect(a, { ...b, x: 19 }, 'strict')).toBe(true);
+		expect(kanbanRectsIntersect(a, { ...b, x: 21 }, 'inclusive')).toBe(false);
 	});
 });
