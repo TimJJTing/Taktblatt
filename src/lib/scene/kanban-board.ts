@@ -50,19 +50,6 @@ function buildCard(
 		summary
 	};
 }
-export interface KanbanItem {
-	id: string;
-	title: string;
-	status: TaskStatus;
-	column: BoardColumn | null;
-	parentId: string;
-}
-export interface KanbanFamily {
-	parentId: string;
-	title: string;
-	total: number;
-	children: KanbanItem[];
-}
 export type KanbanCardRow = Record<BoardColumn, KanbanCard | null>;
 export interface KanbanBand {
 	parentId: string;
@@ -91,8 +78,6 @@ export interface KanbanLane {
 	cells: Record<BoardColumn, KanbanCard[]>;
 	rows: KanbanCardRow[];
 	bands: KanbanBand[];
-	/** Paper still uses compact family items until its band adapter replaces them. */
-	families: KanbanFamily[];
 }
 export interface KanbanSwimlanes {
 	columns: { id: BoardColumn; count: number }[];
@@ -111,8 +96,7 @@ export function kanbanSwimlanes(plan: Plan, index: TaskIndex): KanbanSwimlanes {
 			count: 0,
 			cells: { blocked: [], todo: [], in_progress: [], done: [] },
 			rows: [],
-			bands: [],
-			families: []
+			bands: []
 		};
 		for (const task of index.stageTasks.get(stage.id) ?? []) {
 			const state = index.state.get(task.id)!;
@@ -131,7 +115,7 @@ export function kanbanSwimlanes(plan: Plan, index: TaskIndex): KanbanSwimlanes {
 				};
 				for (const child of children) {
 					const state = index.state.get(child.id)!;
-					// Canceled children remain canceled, but occupy Done on screen.
+					// Canceled children remain canceled, but occupy Done in Kanban.
 					const column = boardColumn(state) ?? 'done';
 					cells[column].push({
 						...buildCard(child, state, column, stage, i + 1),
@@ -140,21 +124,6 @@ export function kanbanSwimlanes(plan: Plan, index: TaskIndex): KanbanSwimlanes {
 					});
 				}
 				lane.bands.push({ parentId: task.id, title: task.title, rows: cardRows(cells) });
-				lane.families.push({
-					parentId: task.id,
-					title: task.title,
-					total: children.length,
-					children: children.map((child) => {
-						const childState = index.state.get(child.id)!;
-						return {
-							id: child.id,
-							title: child.title,
-							status: childState.eff.status,
-							column: boardColumn(childState),
-							parentId: task.id
-						};
-					})
-				});
 			}
 		}
 		lane.rows = cardRows(lane.cells);

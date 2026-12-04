@@ -103,60 +103,37 @@ describe('Kanban paper items', () => {
 		return kanbanSwimlanes(plan, indexTasks(plan.tasks));
 	}
 
-	it('keeps headings with first rows and emits all five kinds in order (AC-23, AC-65)', () => {
+	it('places selected whole band rows after their parent row in column order', () => {
 		const result = kanbanPaperItems(paperBoard(), () => true);
 		expect(result.items.map((item) => [item.kind, item.laneId])).toEqual([
 			['lane-start', 's1'],
+			['band-row', 's1'],
+			['band-row', 's1'],
+			['band-row', 's1'],
 			['card-row', 's1'],
-			['family-start', 's1'],
-			['family-line', 's1'],
-			['family-start', 's1'],
-			['family-line', 's1'],
 			['lane-start', 's2'],
 			['lane-empty', 's3']
 		]);
-		expect(result.items[0]).toMatchObject({
-			kind: 'lane-start',
-			cards: [null, { id: 'Q' }, { id: 'P' }, null]
-		});
-		expect(result.items[1]).toMatchObject({
-			kind: 'card-row',
-			cards: [null, { id: 'R' }, null, null]
-		});
-		expect(result.items[2]).toMatchObject({
-			kind: 'family-start',
-			parentId: 'P',
-			line: { id: 'A' }
-		});
-		expect(result.items[3]).toMatchObject({
-			kind: 'family-line',
-			parentId: 'P',
-			line: { id: 'B' }
-		});
-		expect(result.items.filter((item) => item.laneId === 's3')).toEqual([
-			{ kind: 'lane-empty', laneId: 's3' }
+		expect(result.items.slice(1, 4)).toMatchObject([
+			{ parentId: 'Q', cards: [null, { id: 'C' }, null, null] },
+			{ parentId: 'Q', cards: [null, { id: 'D' }, null, null] },
+			{ parentId: 'P', cards: [null, { id: 'A' }, null, { id: 'B' }] }
 		]);
-		expect(result.repeat).toEqual({
-			columns: [
-				{ id: 'blocked', count: 0 },
-				{ id: 'todo', count: 2 },
-				{ id: 'in_progress', count: 1 },
-				{ id: 'done', count: 1 }
-			],
-			emptyKind: 'none'
-		});
+		expect(result.repeat.columns.map(({ count }) => count)).toEqual([0, 2, 1, 1]);
 	});
 
-	it('selects family detail separately for each parent (AC-40)', () => {
+	it('selects each parent band independently and omits all child rows when detail is off', () => {
 		const board = paperBoard();
 		const selected = kanbanPaperItems(board, (id) => id === 'P');
-		expect(
-			selected.items
-				.filter((item) => item.kind === 'family-start' || item.kind === 'family-line')
-				.map((item) => item.parentId)
-		).toEqual(['P', 'P']);
-		const none = kanbanPaperItems(board, () => false);
-		expect(none.items.map((item) => item.kind)).toEqual([
+		expect(selected.items.map((item) => item.kind)).toEqual([
+			'lane-start',
+			'band-row',
+			'card-row',
+			'lane-start',
+			'lane-empty'
+		]);
+		expect(selected.items[1]).toMatchObject({ parentId: 'P' });
+		expect(kanbanPaperItems(board, () => false).items.map((item) => item.kind)).toEqual([
 			'lane-start',
 			'card-row',
 			'lane-start',

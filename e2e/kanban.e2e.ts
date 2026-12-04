@@ -200,6 +200,17 @@ for (const coarse of [false, true]) {
 				await expect
 					.poll(() => card(page, 'short').evaluate((node) => node.getBoundingClientRect().height))
 					.toBeCloseTo((coarse ? 9 : 7.75) * rootSize + 2, 0);
+				// Wait until the column tracks also use the new root size.
+				await expect
+					.poll(() =>
+						card(page, 'short').evaluate(
+							(node) =>
+								node
+									.closest<HTMLElement>('[data-testid="kanban-row-cell"]')!
+									.getBoundingClientRect().width
+						)
+					)
+					.toBeCloseTo(7.5 * rootSize, 0);
 				for (const task of tasks) {
 					const metrics = await card(page, task.id).evaluate((node, titleText) => {
 						const bounds = node.getBoundingClientRect();
@@ -696,11 +707,7 @@ async function expectPaperGeometry(page: Page) {
 						return (
 							rect.top >= bounds.top - 1 &&
 							rect.bottom <= bounds.bottom + 1 &&
-							[
-								...item.querySelectorAll(
-									'[data-testid="sheet-kanban-card"], [data-testid="sheet-kanban-line"]'
-								)
-							].every((child) => {
+							[...item.querySelectorAll('[data-testid="sheet-kanban-card"]')].every((child) => {
 								const box = child.getBoundingClientRect();
 								return box.top >= rect.top - 1 && box.bottom <= rect.bottom + 1;
 							})
@@ -721,7 +728,7 @@ test('paper stems span every swimlane item, including hidden headings (Q1)', asy
 	await expect(detail).toHaveAttribute('aria-checked', 'true');
 	const fragments = preview.locator('[data-fragment="kanban-scene"]');
 	const items = fragments.getByTestId('sheet-kanban-item');
-	await expect(fragments.getByTestId('sheet-kanban-line')).not.toHaveCount(0);
+	await expect(fragments.getByTestId('sheet-kanban-band')).not.toHaveCount(0);
 	await expect(
 		items.locator('[data-testid="sheet-kanban-stage"][data-visible="false"]')
 	).not.toHaveCount(0);
@@ -988,7 +995,7 @@ test('paper items retain stage heading height and accessible visibility (AC-65)'
 					[...new Set(items.map((item) => item.getAttribute('data-kind')))].sort()
 				)
 		)
-		.toEqual(['card-row', 'family-line', 'family-start', 'lane-empty', 'lane-start']);
+		.toEqual(['band-row', 'card-row', 'lane-empty', 'lane-start']);
 	await expect
 		.poll(() =>
 			fragment.locator('[data-item][data-lane="s1"]').evaluateAll((items) =>
@@ -1022,7 +1029,9 @@ test('paper uses 12 px status icons and finished card treatment (AC-2, AC-8)', a
 	const preview = await kanbanPreview(page);
 	await preview.getByTestId('print-subtasks').click();
 	const fragments = preview.locator('[data-fragment="kanban-scene"]');
-	await expect(fragments.getByTestId('sheet-kanban-line')).toHaveCount(1);
+	await expect(
+		fragments.locator('[data-testid="sheet-kanban-card"][data-task-id="C"]')
+	).toHaveCount(1);
 	await expect
 		.poll(() =>
 			fragments.evaluateAll((parts) =>
@@ -1030,7 +1039,7 @@ test('paper uses 12 px status icons and finished card treatment (AC-2, AC-8)', a
 					const key = part.querySelector('[data-part="repeat"] ul[aria-label="Status"]');
 					const icons = [
 						...part.querySelectorAll(
-							'[data-testid="sheet-kanban-card"] svg, [data-testid="sheet-kanban-line"] svg, ul[aria-label="Status"] svg'
+							'[data-testid="sheet-kanban-card"] svg, ul[aria-label="Status"] svg'
 						)
 					].filter((svg) => svg.getAttribute('viewBox') === '0 0 24 24');
 					return (
@@ -2353,4 +2362,273 @@ test('keeps a visible band boundary in dark and forced colors', async ({ page })
 	});
 	expect(border.width).toBeGreaterThan(0);
 	expect(border.color).toBe(border.canvasText);
+});
+
+test('paper cards use fixed inline slots and retain accessible family and child context', async ({
+	page
+}) => {
+	const plan = makePlan([
+		kanbanTask('P', {
+			title: 'Parent with a full description',
+			owners: ['Alexandria Montgomery', 'Benjamin Fitzgerald'],
+			start: '2027-01-03',
+			end: '2027-02-14'
+		}),
+		kanbanTask('C', { parentId: 'P', title: 'Canceled child', status: 'canceled' }),
+		kanbanTask('A', { parentId: 'P', title: 'Active child', owners: ['Ada'] })
+	]);
+	await load(page, plan);
+	const preview = await kanbanPreview(page);
+	const detail = preview.getByTestId('print-subtasks');
+	if ((await detail.getAttribute('aria-checked')) === 'true') await detail.click();
+	const fragments = preview.locator('[data-fragment="kanban-scene"]');
+	await expect(fragments.getByTestId('sheet-kanban-band')).toHaveCount(0);
+	await expect(fragments.getByTestId('sheet-kanban-family-line')).toHaveCount(0);
+	await expect(fragments.locator('[data-task-id="C"]')).toHaveCount(0);
+	const parent = fragments.locator('[data-testid="sheet-kanban-card"][data-task-id="P"]');
+	await expect(parent).toHaveAccessibleName('Parent with a full description');
+	await expect(parent).toHaveAccessibleDescription(/Alexandria Montgomery.*Benjamin Fitzgerald/);
+	await expect(parent).toHaveAccessibleDescription(/Jan 3.*Feb 14/);
+	await expect(parent).toHaveAccessibleDescription(/Ready\. Subtasks ready: 1/i);
+	await expect(parent).toHaveAccessibleDescription(/1 ready.*1 canceled/i);
+	await expect(parent).toHaveAccessibleDescription(/s1.*Todo/i);
+	await expect(parent.getByTestId('sheet-kanban-card-summary')).toHaveCount(0);
+	await detail.click();
+	await expect(fragments.getByTestId('sheet-kanban-band-caption')).toHaveText(
+		'Subtasks of Parent with a full description'
+	);
+	await expect(
+		fragments.locator('svg.family-lines, [data-testid="sheet-kanban-family-line"]')
+	).toHaveCount(0);
+	const child = fragments.locator('[data-testid="sheet-kanban-card"][data-task-id="C"]');
+	await expect(child).toHaveAccessibleName('Canceled child');
+	await expect(child).toHaveAccessibleDescription(/Parent with a full description/);
+	await expect(child).toHaveAccessibleDescription(/canceled/i);
+	await expect(child.getByTestId('sheet-kanban-card-title')).toHaveCSS(
+		'text-decoration-line',
+		/line-through/
+	);
+	await expect(child.locator('xpath=ancestor::*[@data-column="done"]')).toHaveCount(1);
+	for (const fontSize of ['16px', '32px']) {
+		await page.locator('html').evaluate((node, size) => {
+			node.style.fontSize = size;
+		}, fontSize);
+		await expect
+			.poll(() =>
+				fragments.getByTestId('sheet-kanban-card').evaluateAll(
+					(cards) =>
+						cards.length === 3 &&
+						cards.every((card) => {
+							const style = getComputedStyle(card);
+							const title = card.querySelector('[data-testid="sheet-kanban-card-title"]');
+							const icon = card.querySelector('svg[viewBox="0 0 24 24"]');
+							if (!title || !icon) return false;
+							const titleBox = title.getBoundingClientRect();
+							const iconBox = icon.getBoundingClientRect();
+							return (
+								Math.abs(card.getBoundingClientRect().height - 75) < 0.5 &&
+								parseFloat(style.paddingTop) === 6 &&
+								parseFloat(style.borderTopWidth) === 1 &&
+								getComputedStyle(title).fontSize === '11px' &&
+								Math.abs(parseFloat(getComputedStyle(title).lineHeight) - 14.85) < 0.1 &&
+								Math.abs(iconBox.width - 12) < 0.5 &&
+								Math.abs(iconBox.height - 12) < 0.5 &&
+								iconBox.top < titleBox.bottom &&
+								iconBox.bottom > titleBox.top
+							);
+						})
+				)
+			)
+			.toBe(true);
+	}
+});
+
+test('paper bands paginate whole rows with captions and unchanged measured heights', async ({
+	page
+}) => {
+	const children = Array.from({ length: 35 }, (_, i) =>
+		kanbanTask(`C${i}`, {
+			parentId: 'P',
+			title: `Child ${i}`,
+			createdAt: new Date(Date.UTC(2027, 0, 1, 0, 0, i)).toISOString()
+		})
+	);
+	const plan = makePlan([
+		kanbanTask('P', {
+			title: 'A long parent title that wraps the printed band caption across several lines'
+		}),
+		...children,
+		kanbanTask('Q', { title: 'Second parent' }),
+		kanbanTask('Q1', { parentId: 'Q', status: 'in_progress' }),
+		kanbanTask('R', { title: 'Later row' })
+	]);
+	await load(page, plan);
+	const preview = await kanbanPreview(page);
+	const detail = preview.getByTestId('print-subtasks');
+	if ((await detail.getAttribute('aria-checked')) !== 'true') await detail.click();
+	for (const size of ['a4', 'letter']) {
+		await preview.getByTestId(`paper-${size}`).click();
+		await expect(preview.getByTestId('sheets')).toHaveAttribute('data-paper', size);
+		const fragments = preview.locator('[data-fragment="kanban-scene"]');
+		await expect.poll(() => fragments.count()).toBeGreaterThan(1);
+		await expect
+			.poll(() =>
+				fragments
+					.getByTestId('sheet-kanban-card')
+					.evaluateAll((cards) => cards.map((card) => card.getAttribute('data-task-id')).sort())
+			)
+			.toEqual(plan.tasks.map((task) => task.id).sort());
+		await expectPaperGeometry(page);
+		await expect
+			.poll(() =>
+				fragments.evaluateAll((parts) =>
+					parts.every((part) => {
+						const bands = [
+							...part.querySelectorAll<HTMLElement>('[data-testid="sheet-kanban-band"]')
+						];
+						const items = [
+							...part.querySelectorAll<HTMLElement>('[data-testid="sheet-kanban-item"]')
+						];
+						return (
+							items.every((item) => {
+								const measured = document.querySelector(
+									`[data-sheet-measurer] [data-testid="sheet-kanban-item"][data-item="${item.dataset.item}"]`
+								);
+								return (
+									!!measured &&
+									Math.abs(
+										measured.getBoundingClientRect().height - item.getBoundingClientRect().height
+									) <= 1
+								);
+							}) &&
+							bands.every((band) => {
+								const caption = band.querySelector<HTMLElement>(
+									'[data-testid="sheet-kanban-band-caption"]'
+								);
+								return (
+									!!caption &&
+									!!caption.textContent?.includes('Subtasks of') &&
+									caption.getBoundingClientRect().height >= 12.6 &&
+									getComputedStyle(caption).fontSize === '9px' &&
+									getComputedStyle(band).backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+									getComputedStyle(band).printColorAdjust === 'exact'
+								);
+							})
+						);
+					})
+				)
+			)
+			.toBe(true);
+		await expect(
+			fragments.locator('[data-testid="sheet-kanban-band"][data-parent-id="P"]')
+		).not.toHaveCount(1);
+		let parentFragments = 0;
+		let hiddenCaptions = 0;
+		for (const fragment of await fragments.all()) {
+			const seenParents = new Set<string>();
+			for (const band of await fragment.getByTestId('sheet-kanban-band').all()) {
+				const parentId = (await band.getAttribute('data-parent-id'))!;
+				const caption = band.getByTestId('sheet-kanban-band-caption');
+				if (seenParents.has(parentId)) {
+					await expect(caption).not.toBeVisible();
+					hiddenCaptions++;
+				} else {
+					await expect(caption).toBeVisible();
+					seenParents.add(parentId);
+					if (parentId === 'P') parentFragments++;
+				}
+			}
+		}
+		expect(parentFragments).toBeGreaterThan(1);
+		expect(hiddenCaptions).toBeGreaterThan(0);
+	}
+});
+
+test('a first band row can start on the next sheet', async ({ page }) => {
+	// Paper rows have fixed heights. With one plain card row before six parents, the sheet break
+	// falls between a parent row and its band. Change this offset if the paper metrics change.
+	const tasks = [
+		kanbanTask('T0', { title: 'Plain 0' }),
+		...Array.from({ length: 6 }, (_, i) => [
+			kanbanTask(`P${i}`, { title: `Parent ${i}` }),
+			kanbanTask(`C${i}`, { parentId: `P${i}`, title: `Child ${i}` })
+		]).flat()
+	];
+	await load(page, makePlan(tasks));
+	const preview = await kanbanPreview(page);
+	const detail = preview.getByTestId('print-subtasks');
+	if ((await detail.getAttribute('aria-checked')) !== 'true') await detail.click();
+	const fragments = preview.locator('[data-fragment="kanban-scene"]');
+	await expect.poll(() => fragments.count()).toBeGreaterThan(1);
+	await expect
+		.poll(() =>
+			fragments.evaluateAll((parts) => {
+				for (let i = 1; i < parts.length; i++) {
+					const item = parts[i].querySelector<HTMLElement>('[data-testid="sheet-kanban-item"]');
+					if (item?.dataset.kind !== 'band-row') continue;
+					const band = item.querySelector<HTMLElement>('[data-testid="sheet-kanban-band"]');
+					const parentId = band?.dataset.parentId;
+					const parent = parts[i - 1].querySelector<HTMLElement>(
+						`[data-testid="sheet-kanban-card"][data-task-id="${parentId}"]`
+					);
+					if (!band || !parent || !parentId) continue;
+					const previousItems = parts[i - 1].querySelectorAll('[data-testid="sheet-kanban-item"]');
+					const caption = band.querySelector('[data-testid="sheet-kanban-band-caption"]');
+					const child = band.querySelector('[data-testid="sheet-kanban-card"]');
+					const fill = getComputedStyle(band).backgroundColor;
+					const canvas = document.createElement('canvas');
+					const context = canvas.getContext('2d')!;
+					context.fillStyle = fill;
+					context.fillRect(0, 0, 1, 1);
+					const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
+					return (
+						!!previousItems[previousItems.length - 1]?.contains(parent) &&
+						!!caption?.textContent?.includes(band.dataset.parentTitle ?? 'missing parent') &&
+						!!child &&
+						!!band
+							.getAttribute('aria-label')
+							?.includes(band.dataset.parentTitle ?? 'missing parent') &&
+						alpha === 255 &&
+						Math.abs(red - green) <= 2 &&
+						Math.abs(green - blue) <= 2 &&
+						red < 255
+					);
+				}
+				return false;
+			})
+		)
+		.toBe(true);
+	const continuationIndex = await fragments.evaluateAll((parts) =>
+		parts.findIndex((part, i) => {
+			if (i === 0) return false;
+			const first = part.querySelector<HTMLElement>('[data-testid="sheet-kanban-item"]');
+			const band = first?.querySelector<HTMLElement>('[data-testid="sheet-kanban-band"]');
+			const previousItems = parts[i - 1].querySelectorAll('[data-testid="sheet-kanban-item"]');
+			const parent = parts[i - 1].querySelector(
+				`[data-testid="sheet-kanban-card"][data-task-id="${band?.dataset.parentId}"]`
+			);
+			return !!parent && !!previousItems[previousItems.length - 1]?.contains(parent);
+		})
+	);
+	expect(continuationIndex).toBeGreaterThan(0);
+	const continuationCaption = fragments
+		.nth(continuationIndex)
+		.getByTestId('sheet-kanban-item')
+		.first()
+		.getByTestId('sheet-kanban-band-caption');
+	await expect(continuationCaption).toBeVisible();
+});
+
+test('paper band fill requests exact color in print media', async ({ page }) => {
+	await load(page, isolatedParent());
+	const preview = await kanbanPreview(page);
+	const detail = preview.getByTestId('print-subtasks');
+	if ((await detail.getAttribute('aria-checked')) !== 'true') await detail.click();
+	await expect(preview.getByTestId('sheet-kanban-band')).not.toHaveCount(0);
+	await page.emulateMedia({ media: 'print' });
+	const bands = preview.getByTestId('sheet-kanban-band');
+	for (const band of await bands.all()) {
+		await expect(band).toHaveCSS('print-color-adjust', 'exact');
+		await expect(band).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	}
 });
