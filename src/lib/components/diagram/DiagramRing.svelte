@@ -49,7 +49,8 @@
 	data-junction-key={junction.key}
 	data-route={paint ?? undefined}
 	data-testid={still ? 'sheet-gantt-junction' : 'gantt-junction'}
-	><circle
+>
+	<circle
 		class:route-lit={paint === 'lit'}
 		style:transition-property="stroke"
 		style:transition-duration={`${motionDuration(still ? 0 : 150)}ms`}
@@ -58,8 +59,8 @@
 		r={still ? 1.5 : 2.5}
 		stroke={ink}
 		fill={still ? '#FFFFFF' : 'var(--background, #FFFFFF)'}
-	/></svg
->
+	/>
+</svg>
 
 <style>
 	@media (forced-colors: active) {

@@ -238,9 +238,9 @@
 							</Select.Trigger>
 							<Select.Content>
 								{#each ws.plan.stages as stage (stage.id)}
-									<Select.Item value={stage.id} label={stageName(stage.id)}
-										>{stageName(stage.id)}</Select.Item
-									>
+									<Select.Item value={stage.id} label={stageName(stage.id)}>
+										{stageName(stage.id)}
+									</Select.Item>
 								{/each}
 							</Select.Content>
 						</Select.Root>
@@ -273,9 +273,9 @@
 								</span>
 							</Select.Trigger>
 							<Select.Content>
-								<Select.Item value="" label={m.field_parent_none()}
-									>{m.field_parent_none()}</Select.Item
-								>
+								<Select.Item value="" label={m.field_parent_none()}>
+									{m.field_parent_none()}
+								</Select.Item>
 								{#each parentOptions as option (option.id)}
 									<Select.Item value={option.id} label={option.title || m.task_untitled()}>
 										{option.title || m.task_untitled()}
@@ -320,8 +320,10 @@
 							onclick={() => {
 								pendingSubtask = { stageId: task.stageId, parentId: task.id };
 								close();
-							}}>{m.task_add_subtask()}</Button
+							}}
 						>
+							{m.task_add_subtask()}
+						</Button>
 					{/if}
 					<Button onclick={close} data-testid="dialog-ok">{m.action_ok()}</Button>
 				</div>

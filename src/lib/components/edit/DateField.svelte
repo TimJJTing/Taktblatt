@@ -149,9 +149,9 @@
 					<Button variant="ghost" size="sm" onclick={clear}>{m.date_clear()}</Button>
 				{/if}
 				{#if showToday}
-					<Button variant="ghost" size="sm" onclick={setToday} data-testid="date-today"
-						>{m.date_today()}</Button
-					>
+					<Button variant="ghost" size="sm" onclick={setToday} data-testid="date-today">
+						{m.date_today()}
+					</Button>
 				{/if}
 			</span>
 			<Button
@@ -159,8 +159,10 @@
 				onclick={() => {
 					onOpenChange(false);
 				}}
-				disabled={!!error}>{m.date_done()}</Button
+				disabled={!!error}
 			>
+				{m.date_done()}
+			</Button>
 		</div>
 	</Popover.Content>
 </Popover.Root>

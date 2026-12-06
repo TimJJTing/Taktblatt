@@ -41,6 +41,8 @@
 	<span
 		class={cn('flex transition-transform', expanded && 'rotate-90')}
 		style:transition-duration={`${motionDuration(200)}ms`}
-		aria-hidden="true"><ChevronRightIcon class="size-3.5" /></span
+		aria-hidden="true"
 	>
+		<ChevronRightIcon class="size-3.5" />
+	</span>
 </button>

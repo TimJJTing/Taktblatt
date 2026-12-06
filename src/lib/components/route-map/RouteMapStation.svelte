@@ -190,9 +190,9 @@
 					data-diagram-parent={node.parentId ?? undefined}
 					data-route={route ?? undefined}
 				>
-					<span data-diagram-station={node.id} class="relative flex"
-						><RouteMapStationGlyph color={stageColorVar(stage.color)} size={8} {route} /></span
-					>
+					<span data-diagram-station={node.id} class="relative flex">
+						<RouteMapStationGlyph color={stageColorVar(stage.color)} size={8} {route} />
+					</span>
 					{#if sign}<RouteMapInterchange {sign} />{/if}
 				</button>
 			{/snippet}
@@ -222,12 +222,14 @@
 									data-route-map-status={node.status}
 									role="img"
 									aria-label={status}
-									class="flex shrink-0"><TaskStatusIcon status={node.status} class="size-4" /></span
-								>{/snippet}
+									class="flex shrink-0"
+								>
+									<TaskStatusIcon status={node.status} class="size-4" />
+								</span>{/snippet}
 						</Hint>
-						<span bind:this={titleContent} class="line-clamp-2 min-w-0 leading-4 break-words"
-							>{title}</span
-						>
+						<span bind:this={titleContent} class="line-clamp-2 min-w-0 leading-4 break-words">
+							{title}
+						</span>
 					</span>
 				</button>
 			{/snippet}

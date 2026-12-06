@@ -24,8 +24,8 @@
 			<p class="text-sm text-muted-foreground">{m.damaged_body()}</p>
 		</div>
 		<Button size="sm" variant="outline" onclick={download}>{m.damaged_download()}</Button>
-		<Button size="sm" variant="ghost" onclick={() => (ws.damaged = [])}
-			>{m.damaged_dismiss()}</Button
-		>
+		<Button size="sm" variant="ghost" onclick={() => (ws.damaged = [])}>
+			{m.damaged_dismiss()}
+		</Button>
 	</div>
 {/if}

@@ -183,8 +183,10 @@
 							'min-w-0 truncate',
 							row.level === 0 && 'font-medium',
 							muted && 'text-paper-ink-3 line-through decoration-paper-ink-3/50'
-						)}>{title}</span
+						)}
 					>
+						{title}
+					</span>
 				</div>
 				<div class="relative flex-1" style:height="{GANTT_ROW_HEIGHT}px">
 					{#if mark.kind === 'bar' || mark.kind === 'point'}
@@ -223,8 +225,10 @@
 								'absolute top-1/2 -translate-y-1/2 text-[11px] leading-none text-paper-ink-3',
 								mark.side === 'before' ? 'left-0.5' : 'right-0.5'
 							)}
-							data-testid="sheet-gantt-outside">{mark.side === 'before' ? '‹' : '›'}</span
+							data-testid="sheet-gantt-outside"
 						>
+							{mark.side === 'before' ? '‹' : '›'}
+						</span>
 					{:else}
 						<span class="absolute top-1/2 left-2 -translate-y-1/2 text-paper-ink-3 italic">
 							{mark.kind === 'none' ? m.gantt_no_dates() : m.gantt_invalid_dates()}
@@ -259,8 +263,10 @@
 				>
 					<span
 						class="absolute bottom-0.5 left-1 max-w-full truncate pr-1 text-[9px] text-paper-ink-3"
-						aria-hidden="true">{item.band.title}</span
+						aria-hidden="true"
 					>
+						{item.band.title}
+					</span>
 				</div>
 			{/each}
 			{#if segment.today !== null}

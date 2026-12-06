@@ -120,8 +120,9 @@
 					data-testid={action.testId}
 					aria-label={action.label()}
 					onclick={() => run(action)}
-					><action.icon aria-hidden="true" />{(action.shortLabel ?? action.label)()}</Button
 				>
+					<action.icon aria-hidden="true" />{(action.shortLabel ?? action.label)()}
+				</Button>
 			{/each}
 		</div>
 	{/snippet}
@@ -134,8 +135,9 @@
 					class="py-2 pl-2.5"
 					closeOnSelect
 					onSelect={() => act(() => ws.switchTo(plan.id))}
-					><span class="truncate">{nameOf(plan.heading)}</span></DropdownMenu.RadioItem
 				>
+					<span class="truncate">{nameOf(plan.heading)}</span>
+				</DropdownMenu.RadioItem>
 			{/each}
 		</DropdownMenu.RadioGroup>
 		<DropdownMenu.Separator class="-mx-1.5 my-1.5" />
@@ -144,8 +146,9 @@
 				data-testid={action.testId}
 				class="gap-2.5 px-2.5 py-2"
 				onSelect={() => run(action)}
-				><action.icon aria-hidden="true" />{action.label()}</DropdownMenu.Item
 			>
+				<action.icon aria-hidden="true" />{action.label()}
+			</DropdownMenu.Item>
 		{/each}
 	{/snippet}
 </AdaptiveMenu>

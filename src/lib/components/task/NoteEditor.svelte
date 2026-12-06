@@ -223,8 +223,9 @@
 			{#each segments as segment, i (i)}
 				{#if segment.kind === 'text'}{segment.text}{:else}<span
 						class="rounded bg-accent px-1 font-medium text-accent-foreground"
-						>@{titleOf(segment.id) || '?'}</span
-					>{/if}
+					>
+						@{titleOf(segment.id) || '?'}
+					</span>{/if}
 			{/each}
 		{:else}
 			<span class="text-muted-foreground">{m.field_note_placeholder()}</span>

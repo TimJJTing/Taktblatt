@@ -127,8 +127,10 @@
 					<span
 						id="print-diagrams-min"
 						class="text-muted-foreground"
-						data-testid="print-diagrams-min">{m.diagram_print_min()}</span
+						data-testid="print-diagrams-min"
 					>
+						{m.diagram_print_min()}
+					</span>
 				{/if}
 			</div>
 		{/if}

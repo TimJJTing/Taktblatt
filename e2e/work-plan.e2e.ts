@@ -296,8 +296,9 @@ test.describe('work plan', () => {
 		await stall.getByTestId('owner-field').click();
 		await page.getByRole('button', { name: 'Rename “Kai” everywhere' }).click();
 		await page.getByRole('menuitem', { name: 'Rename everywhere…' }).click();
-		await page.getByRole('dialog').getByRole('textbox').fill('Kairo');
-		await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
+		const renameDialog = page.getByRole('dialog', { name: 'Rename “Kai” everywhere' });
+		await renameDialog.getByRole('textbox', { name: 'Name' }).fill('Kairo');
+		await renameDialog.getByRole('button', { name: 'Rename', exact: true }).click();
 		await expect(page.getByText('Kai', { exact: true })).toHaveCount(0);
 		await expect(page.getByText('Kairo', { exact: true }).first()).toBeVisible();
 	});

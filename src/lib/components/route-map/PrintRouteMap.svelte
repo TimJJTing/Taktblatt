@@ -224,9 +224,9 @@
 						style:width="{station.hitBox.w}px"
 						style:height="{station.hitBox.h}px"
 					>
-						<span class="relative flex"
-							><RouteMapStationGlyph {color} size={sizes.station} still /></span
-						>
+						<span class="relative flex">
+							<RouteMapStationGlyph {color} size={sizes.station} still />
+						</span>
 						{#if sign}<RouteMapInterchange {sign} still />{/if}
 					</div>
 					<div
@@ -236,16 +236,21 @@
 						style:width="{station.labelBox.w}px"
 					>
 						{#each station.labelLines as line, index (index)}{#if index === 0}<small
-									class="paper-reference">{station.reference}</small
-								><span class="paper-reference-space">&nbsp;</span><span
+									class="paper-reference"
+								>
+									{station.reference}
+								</small><span class="paper-reference-space">&nbsp;</span><span
 									data-route-map-status={n.status}
 									role="img"
 									aria-label={taskStatusLabel(n.status)}
 									class="paper-status"
-									><TaskStatusIcon status={n.status} class="size-3 text-paper-ink" /><span
-										class="sr-only">{taskStatusLabel(n.status)}</span
-									></span
-								>{/if}{line}<br />{/each}
+								>
+									<TaskStatusIcon status={n.status} class="size-3 text-paper-ink" /><span
+										class="sr-only"
+									>
+										{taskStatusLabel(n.status)}
+									</span>
+								</span>{/if}{line}<br />{/each}
 						{#if station.summaryLines?.length}
 							<div data-paper-summary class="paper-summary">{station.summaryLines.join('\n')}</div>
 						{/if}

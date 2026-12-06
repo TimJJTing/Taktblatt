@@ -25,9 +25,9 @@
 >
 	<Hint text={m.sheet_footer_hint()}>
 		{#snippet child({ props })}
-			<span {...props} class="text-xs font-semibold tracking-wide uppercase"
-				>{m.sheet_footer()}</span
-			>
+			<span {...props} class="text-xs font-semibold tracking-wide uppercase">
+				{m.sheet_footer()}
+			</span>
 		{/snippet}
 	</Hint>
 	<div class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
@@ -63,10 +63,11 @@
 						size="sm"
 						class="h-6 px-1.5 text-xs tabular-nums"
 						data-testid="footer-date"
-						>{#if dateText}{dateText}{:else}<span class="text-muted-foreground"
-								>{m.footer_date_placeholder()}</span
-							>{/if}</Button
 					>
+						{#if dateText}{dateText}{:else}<span class="text-muted-foreground">
+								{m.footer_date_placeholder()}
+							</span>{/if}
+					</Button>
 				{/snippet}
 			</DateField>
 		</div>

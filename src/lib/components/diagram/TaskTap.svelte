@@ -48,8 +48,8 @@
 	data-testid={still ? 'sheet-gantt-tap' : 'gantt-tap'}
 	data-source={tap.source}
 >
-	<svg width={still ? 4 : 6} height={still ? 4 : 6} aria-hidden="true"
-		><circle
+	<svg width={still ? 4 : 6} height={still ? 4 : 6} aria-hidden="true">
+		<circle
 			class:route-lit={paint === 'lit'}
 			style:transition-property="stroke"
 			style:transition-duration={`${motionDuration(still ? 0 : 150)}ms`}
@@ -58,8 +58,8 @@
 			r={still ? 1.5 : 2.5}
 			fill={still ? '#FFFFFF' : 'var(--background, #FFFFFF)'}
 			stroke={ink}
-		/></svg
-	>
+		/>
+	</svg>
 </span>
 
 <style>

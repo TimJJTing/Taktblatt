@@ -49,8 +49,8 @@
 			{still}
 		/>
 	</div>
-	<svg aria-hidden="true" width="300" height="50"
-		><DiagramRing {junction} width={300} {route} {still} /></svg
-	>
+	<svg aria-hidden="true" width="300" height="50">
+		<DiagramRing {junction} width={300} {route} {still} />
+	</svg>
 	<TaskTap {tap} width={300} left={0} {route} {still} />
 </div>
