@@ -72,8 +72,10 @@
 							<span
 								class="paper-title"
 								class:finished={card.status === 'done' || card.status === 'canceled'}
-								data-testid="sheet-kanban-card-title">{card.title || m.task_untitled()}</span
+								data-testid="sheet-kanban-card-title"
 							>
+								{card.title || m.task_untitled()}
+							</span>
 						</div>
 						<div class="metadata">{owners}</div>
 						<div class="metadata">{dates}</div>
@@ -92,9 +94,9 @@
 			<div aria-hidden="true"></div>
 			{#each data.columns as column (column.id)}
 				<div class="column-heading" data-testid="sheet-kanban-heading" data-column={column.id}>
-					<span>{kanbanColumnLabel(column.id)}</span><span data-testid="kanban-count"
-						>{column.count}</span
-					>
+					<span>{kanbanColumnLabel(column.id)}</span><span data-testid="kanban-count">
+						{column.count}
+					</span>
 				</div>
 			{/each}
 		</div>

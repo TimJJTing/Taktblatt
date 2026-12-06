@@ -173,8 +173,10 @@
 					)}
 					aria-describedby={showRowId}
 					data-diagram-label={row.id}
-					data-testid="gantt-label">{titleText}</button
+					data-testid="gantt-label"
 				>
+					{titleText}
+				</button>
 			{/snippet}
 		</Hint>
 		<span id={showRowId} class="sr-only">{showRow}</span>
@@ -244,8 +246,9 @@
 			<span
 				class="absolute top-1/2 left-2 -translate-y-1/2 text-xs text-muted-foreground italic"
 				data-testid={mark.kind === 'none' ? 'gantt-no-dates' : 'gantt-invalid'}
-				>{mark.kind === 'none' ? m.gantt_no_dates() : m.gantt_invalid_dates()}</span
 			>
+				{mark.kind === 'none' ? m.gantt_no_dates() : m.gantt_invalid_dates()}
+			</span>
 		{/if}
 	</div>
 </div>

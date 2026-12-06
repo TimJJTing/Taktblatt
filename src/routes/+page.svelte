@@ -87,9 +87,9 @@
 			{#if ws.isPristine}
 				<div class="flex items-center gap-3 rounded-lg border border-dashed p-4 text-sm">
 					<span class="text-muted-foreground">{m.example_prompt()}</span>
-					<Button size="sm" variant="outline" onclick={() => loadExample(ws)}
-						>{m.example_load()}</Button
-					>
+					<Button size="sm" variant="outline" onclick={() => loadExample(ws)}>
+						{m.example_load()}
+					</Button>
 				</div>
 			{/if}
 			<section id="header" aria-label={m.section_header()} class="space-y-3">

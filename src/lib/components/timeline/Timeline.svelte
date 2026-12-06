@@ -566,8 +566,10 @@
 							<div class={row}>
 								<span
 									class={cn('font-medium', !workspaceLayout.split && 'hidden')}
-									aria-hidden="true">{m.legend_stages()}</span
+									aria-hidden="true"
 								>
+									{m.legend_stages()}
+								</span>
 								<ul class={legend} aria-label={m.legend_stages()} data-testid="stage-legend">
 									{#each ws.plan.stages as stage, i (stage.id)}
 										<li
@@ -587,8 +589,10 @@
 							<div class={row}>
 								<span
 									class={cn('font-medium', !workspaceLayout.split && 'hidden')}
-									aria-hidden="true">{m.legend_milestones()}</span
+									aria-hidden="true"
 								>
+									{m.legend_milestones()}
+								</span>
 								<ul
 									class={legend}
 									aria-label={m.legend_milestones()}
@@ -604,8 +608,10 @@
 											<button
 												type="button"
 												class={cn(entryButton, 'tabular-nums')}
-												onclick={() => (milestone = item.milestone)}>{text}</button
+												onclick={() => (milestone = item.milestone)}
 											>
+												{text}
+											</button>
 										</li>
 									{/each}
 									<li class={legendItem}>
@@ -614,16 +620,19 @@
 											variant="outline"
 											aria-label={m.milestone_add()}
 											onclick={() => (milestone = null)}
-											><PlusIcon aria-hidden="true" class="size-3" /></Button
 										>
+											<PlusIcon aria-hidden="true" class="size-3" />
+										</Button>
 									</li>
 								</ul>
 							</div>
 							<div class={row}>
 								<span
 									class={cn('font-medium', !workspaceLayout.split && 'hidden')}
-									aria-hidden="true">{m.legend_bands()}</span
+									aria-hidden="true"
 								>
+									{m.legend_bands()}
+								</span>
 								<ul class={legend} aria-label={m.legend_bands()} data-testid="band-legend">
 									{#each ws.plan.bands as item (item.id)}
 										{@const text = m.label_parenthetical({
@@ -635,8 +644,9 @@
 												type="button"
 												class={cn(entryButton, 'tabular-nums')}
 												onclick={() => (band = item)}
-												>{@render swatch(bandTintVar(item.color))}{text}</button
 											>
+												{@render swatch(bandTintVar(item.color))}{text}
+											</button>
 										</li>
 									{/each}
 									<li class={legendItem}>
@@ -645,8 +655,9 @@
 											variant="outline"
 											aria-label={m.band_add()}
 											onclick={() => (band = null)}
-											><PlusIcon aria-hidden="true" class="size-3" /></Button
 										>
+											<PlusIcon aria-hidden="true" class="size-3" />
+										</Button>
 									</li>
 								</ul>
 							</div>

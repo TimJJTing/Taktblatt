@@ -50,8 +50,10 @@
 		style:transform="translate({placement.offset}px, -50%)"
 		style:transition-duration="{still ? 0 : motionDuration(150)}ms"
 		data-side={placement.side}
-		data-testid={still ? 'sheet-gantt-today-label' : 'gantt-today-label'}>{m.gantt_today()}</span
+		data-testid={still ? 'sheet-gantt-today-label' : 'gantt-today-label'}
 	>
+		{m.gantt_today()}
+	</span>
 {/if}
 
 <style>

@@ -40,11 +40,11 @@
 		{#if still}
 			<StageBadge color={stage.color} label={m.stage_badge({ n: index + 1 })} still />
 		{:else}
-			<Hint text={stage.title} focusable={false}
-				>{#snippet child({ props })}<span {...props}>
+			<Hint text={stage.title} focusable={false}>
+				{#snippet child({ props })}<span {...props}>
 						<StageBadge color={stage.color} label={m.stage_badge({ n: index + 1 })} />
-					</span>{/snippet}</Hint
-			>
+					</span>{/snippet}
+			</Hint>
 		{/if}
 	</div>
 </div>

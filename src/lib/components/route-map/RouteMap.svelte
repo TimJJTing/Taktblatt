@@ -435,9 +435,9 @@
 						</g>
 					{/each}
 					{#each lineEntries.filter((entry) => !entry.edge) as entry (lineKeyFor(entry.line))}
-						<g transition:fade={{ duration: motionDuration(150) }}
-							>{@render stageLine(entry.line)}</g
-						>
+						<g transition:fade={{ duration: motionDuration(150) }}>
+							{@render stageLine(entry.line)}
+						</g>
 					{/each}
 				</svg>
 				{#each layout.stageLabels as label (JSON.stringify( [ws.plan.id, label.stageId, label.hostId] ))}
@@ -450,12 +450,12 @@
 				{/each}
 				{#each layout.signs.filter((s) => !s.stationId) as sign (JSON.stringify( [ws.plan.id, sign.stageId] ))}
 					<RouteMapDecoration {sign} measured={allStationsMeasured} />
-					<span class="sr-only"
-						>{stages.get(sign.stageId)!.title}
+					<span class="sr-only">
+						{stages.get(sign.stageId)!.title}
 						{m.route_map_to_go({
 							count: model.stages.find((s) => s.id === sign.stageId)!.toGo
-						})}</span
-					>
+						})}
+					</span>
 				{/each}
 				{#each groups as station (JSON.stringify([ws.plan.id, station.id]))}
 					{@const node = nodes.get(station.id)!}

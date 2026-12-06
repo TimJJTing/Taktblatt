@@ -44,12 +44,12 @@
 		{/if}
 		<h3 class="flex items-baseline gap-1.5 pb-1.5 text-[12px] font-semibold text-paper-ink">
 			<StageBadge color={segment.stage.color} label={m.stage_badge({ n: segment.number })} still />
-			<span
-				>{m.label_qualifier({ name: m.stage_label({ n: segment.number }), qualifier: name })}</span
-			>
-			{#if months}<span class="font-normal text-paper-ink-3 tabular-nums"
-					>{m.parenthetical({ text: months })}</span
-				>{/if}
+			<span>
+				{m.label_qualifier({ name: m.stage_label({ n: segment.number }), qualifier: name })}
+			</span>
+			{#if months}<span class="font-normal text-paper-ink-3 tabular-nums">
+					{m.parenthetical({ text: months })}
+				</span>{/if}
 			<span class="ml-auto text-[10px] font-normal whitespace-nowrap text-paper-ink-3 tabular-nums">
 				{segment.progress.inProgress > 0
 					? m.stage_progress_in_progress(segment.progress)
@@ -107,14 +107,16 @@
 								'min-w-0 break-words',
 								row.level === 0 && 'font-medium',
 								muted && 'line-through decoration-paper-ink-3/50'
-							)}>{row.task.title || m.task_untitled()}</span
+							)}
 						>
+							{row.task.title || m.task_untitled()}
+						</span>
 					</div>
 				</td>
 				<td class={cn(cell, 'break-words')}>{row.task.deliverable}</td>
-				<td class={cn(cell, 'whitespace-nowrap tabular-nums')}
-					>{formatTarget(row.eff, intl) || '–'}</td
-				>
+				<td class={cn(cell, 'whitespace-nowrap tabular-nums')}>
+					{formatTarget(row.eff, intl) || '–'}
+				</td>
 				<td class={cn(cell, 'break-words')}>{joinList(row.eff.owners, intl)}</td>
 			</tr>
 		{/each}

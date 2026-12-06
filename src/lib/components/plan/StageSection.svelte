@@ -144,15 +144,17 @@
 				<span class="flex min-w-0 items-baseline">
 					<span class="shrink-0 whitespace-pre">{stageLabelParts[0]}</span>
 					<span class="min-w-0"><StageTitle {stage} {number} /></span>
-					{#if stageLabelParts[1]}<span class="shrink-0 whitespace-pre">{stageLabelParts[1]}</span
-						>{/if}
+					{#if stageLabelParts[1]}<span class="shrink-0 whitespace-pre">
+							{stageLabelParts[1]}
+						</span>{/if}
 				</span>
 				{#if months}
 					<span
 						class="shrink-0 font-normal text-muted-foreground tabular-nums"
 						transition:fade={{ duration: motionDuration(150) }}
-						>{m.parenthetical({ text: months })}</span
 					>
+						{m.parenthetical({ text: months })}
+					</span>
 				{/if}
 			</h3>
 		</div>

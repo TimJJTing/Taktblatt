@@ -254,8 +254,10 @@
 				onclick={() => {
 					onOpenChange(false);
 				}}
-				disabled={!!error || breaksFloor}>{m.date_done()}</Button
+				disabled={!!error || breaksFloor}
 			>
+				{m.date_done()}
+			</Button>
 		</div>
 	</Popover.Content>
 </Popover.Root>

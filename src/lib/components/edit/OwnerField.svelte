@@ -107,9 +107,9 @@
 				{#if owners.length}
 					<OwnerChips {owners} />
 				{:else}
-					<span class="truncate text-sm whitespace-nowrap text-muted-foreground"
-						>{m.owner_empty()}</span
-					>
+					<span class="truncate text-sm whitespace-nowrap text-muted-foreground">
+						{m.owner_empty()}
+					</span>
 				{/if}
 			</Popover.Trigger>
 		{/snippet}

@@ -210,8 +210,10 @@
 					)}
 					style="transition-duration: {motionDuration(100)}ms"
 					data-testid={action.testId}
-					onclick={() => run(action)}><action.icon aria-hidden="true" />{action.label()}</Button
+					onclick={() => run(action)}
 				>
+					<action.icon aria-hidden="true" />{action.label()}
+				</Button>
 			{/each}
 		</div>
 		<div class="space-y-4 border-t pt-4">
@@ -282,8 +284,9 @@
 				class="gap-2.5 px-2.5 py-2"
 				onSelect={() => run(action)}
 				data-testid={action.testId}
-				><action.icon aria-hidden="true" />{action.label()}</DropdownMenu.Item
 			>
+				<action.icon aria-hidden="true" />{action.label()}
+			</DropdownMenu.Item>
 		{/each}
 		<DropdownMenu.Separator class="-mx-1.5 my-1.5" />
 		<DropdownMenu.Label class="px-2.5 pt-2">{m.theme()}</DropdownMenu.Label>
@@ -306,11 +309,13 @@
 			{/each}
 		</DropdownMenu.RadioGroup>
 		<DropdownMenu.Sub>
-			<DropdownMenu.SubTrigger data-testid="menu-language" class="gap-2.5 px-2.5 py-2"
-				><LanguagesIcon aria-hidden="true" />{m.ui_language()}<span
-					class="ml-auto text-muted-foreground">{labels[current]()}</span
-				></DropdownMenu.SubTrigger
-			>
+			<DropdownMenu.SubTrigger data-testid="menu-language" class="gap-2.5 px-2.5 py-2">
+				<LanguagesIcon aria-hidden="true" />{m.ui_language()}<span
+					class="ml-auto text-muted-foreground"
+				>
+					{labels[current]()}
+				</span>
+			</DropdownMenu.SubTrigger>
 			<DropdownMenu.SubContent
 				style="animation-duration: {motionDuration(100)}ms; transition-duration: {motionDuration(
 					100
@@ -323,8 +328,9 @@
 							lang={locale}
 							closeOnSelect
 							onSelect={() => act(() => reload.choose(locale))}
-							>{labels[locale]()}</DropdownMenu.RadioItem
 						>
+							{labels[locale]()}
+						</DropdownMenu.RadioItem>
 					{/each}
 				</DropdownMenu.RadioGroup>
 			</DropdownMenu.SubContent>

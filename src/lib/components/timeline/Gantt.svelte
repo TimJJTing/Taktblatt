@@ -593,8 +593,10 @@
 									>
 										<span
 											class="absolute bottom-0.5 left-1 max-w-full truncate pr-1 text-[10px] text-muted-foreground"
-											aria-hidden="true">{item.band.title}</span
+											aria-hidden="true"
 										>
+											{item.band.title}
+										</span>
 									</button>
 								{/snippet}
 							</Hint>

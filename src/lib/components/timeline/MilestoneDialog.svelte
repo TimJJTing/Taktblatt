@@ -74,10 +74,11 @@
 			if (!isComposing(event)) close(false);
 		}}
 	>
-		<Dialog.Header
-			><Dialog.Title>{entry ? m.milestone_edit() : m.milestone_add()}</Dialog.Title
-			><Dialog.Description>{m.milestone_dialog_help()}</Dialog.Description></Dialog.Header
-		>
+		<Dialog.Header>
+			<Dialog.Title>
+				{entry ? m.milestone_edit() : m.milestone_add()}
+			</Dialog.Title><Dialog.Description>{m.milestone_dialog_help()}</Dialog.Description>
+		</Dialog.Header>
 		<form
 			class="grid gap-4"
 			onsubmit={(event) => {
@@ -85,12 +86,12 @@
 				close(true);
 			}}
 		>
-			<label class="grid gap-1 text-sm"
-				>{m.field_title()}<Input bind:value={title} onkeydown={onKeydown} /></label
-			>
-			<label class="grid gap-1 text-sm"
-				>{m.field_description()}<Textarea bind:value={description} /></label
-			>
+			<label class="grid gap-1 text-sm">
+				{m.field_title()}<Input bind:value={title} onkeydown={onKeydown} />
+			</label>
+			<label class="grid gap-1 text-sm">
+				{m.field_description()}<Textarea bind:value={description} />
+			</label>
 			<div class="grid gap-1 text-sm">
 				<span>{m.field_date()}</span>
 				<DateField
@@ -105,8 +106,10 @@
 							{...props}
 							variant="outline"
 							class="tabular-nums"
-							data-testid="milestone-date">{formatDate(date, uiIntl())}</Button
-						>{/snippet}
+							data-testid="milestone-date"
+						>
+							{formatDate(date, uiIntl())}
+						</Button>{/snippet}
 				</DateField>
 			</div>
 			<div class="grid gap-1 text-sm">
@@ -140,13 +143,15 @@
 						type="button"
 						variant="ghost"
 						class="text-destructive hover:text-destructive"
-						onclick={() => (confirmDelete = true)}>{m.milestone_delete()}</Button
+						onclick={() => (confirmDelete = true)}
 					>
+						{m.milestone_delete()}
+					</Button>
 				{/if}
 				<div class="flex flex-col-reverse gap-2 sm:flex-row">
-					<Button type="button" variant="outline" onclick={() => close(false)}
-						>{m.action_cancel()}</Button
-					>
+					<Button type="button" variant="outline" onclick={() => close(false)}>
+						{m.action_cancel()}
+					</Button>
 					<Button type="submit" data-testid="milestone-ok">{m.action_ok()}</Button>
 				</div>
 			</Dialog.Footer>

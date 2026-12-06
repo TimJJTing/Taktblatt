@@ -58,8 +58,10 @@
 				variant="ghost"
 				size="sm"
 				class="tabular-nums"
-				data-testid="plan-range">{rangeText}</Button
-			>{/snippet}
+				data-testid="plan-range"
+			>
+				{rangeText}
+			</Button>{/snippet}
 	</DateRangeField>
 	<Button
 		variant="outline"
@@ -67,8 +69,10 @@
 		disabled={!span}
 		onclick={() => {
 			if (span) updatePlan(ws, { range: span });
-		}}>{m.range_fit_tasks()}</Button
+		}}
 	>
+		{m.range_fit_tasks()}
+	</Button>
 </div>
 <div class="flex items-baseline gap-1 text-sm">
 	<span class="shrink-0 font-medium">{m.field_objective()}</span>

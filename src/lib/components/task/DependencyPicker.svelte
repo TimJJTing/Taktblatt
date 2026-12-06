@@ -168,11 +168,11 @@
 								<TriangleAlertIcon class="size-3 text-warning" role="img" aria-label={warn} />
 							{/if}
 							<span class="max-w-48 truncate">{title(dep.depId)}</span>
-							<span class="sr-only"
-								>{m.parenthetical({
+							<span class="sr-only">
+								{m.parenthetical({
 									text: source
-								})}</span
-							>
+								})}
+							</span>
 						</li>
 					{/snippet}
 				</Hint>
@@ -250,8 +250,9 @@
 									<span class="sr-only">{warn}</span>
 								{/if}
 								{#if candidate.parentId !== null && task.parentId === null}
-									<span class="ml-2 text-xs text-muted-foreground">{title(candidate.parentId)}</span
-									>
+									<span class="ml-2 text-xs text-muted-foreground">
+										{title(candidate.parentId)}
+									</span>
 								{/if}
 							</button>
 						{/snippet}

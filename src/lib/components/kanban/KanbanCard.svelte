@@ -96,12 +96,15 @@
 			data-route-focus="keyboard"
 			use:target={card.id}
 			onclick={stationClick}
-			><span
+		>
+			<span
 				class="status-icon flex size-4 shrink-0"
 				data-diagram-station={card.id}
-				aria-hidden="true"><TaskStatusIcon status={card.status} /></span
-			></button
-		>
+				aria-hidden="true"
+			>
+				<TaskStatusIcon status={card.status} />
+			</span>
+		</button>
 		{#if card.isParent}
 			<Hint text={toggleLabel} keepOpenOnClick>
 				{#snippet child({ props })}
@@ -131,9 +134,9 @@
 								style:transition-duration="{paintDuration}ms"
 							/>
 						</svg>
-						<span class="min-w-0 truncate" class:invisible={expanded} aria-hidden="true"
-							>{count}</span
-						>
+						<span class="min-w-0 truncate" class:invisible={expanded} aria-hidden="true">
+							{count}
+						</span>
 					</button>
 				{/snippet}
 			</Hint>
@@ -141,8 +144,8 @@
 			<span class="h-full w-11 shrink-0" aria-hidden="true"></span>
 		{/if}
 	</div>
-	<Hint text={title}
-		>{#snippet child({ props })}<button
+	<Hint text={title}>
+		{#snippet child({ props })}<button
 				{...mergeProps(props, {
 					onclick: (event: MouseEvent) => openDetails(event.currentTarget as HTMLElement),
 					onkeydown: (event: KeyboardEvent) => onNavigate(event, card.id)
@@ -162,35 +165,37 @@
 				data-route-focus="keyboard"
 				use:target={card.id}
 			>
-				<span class="mt-1.5" aria-hidden="true"
-					><ReadyDot readiness={card.readiness} reserve color="var(--kanban-ready)" /></span
-				><span
+				<span class="mt-1.5" aria-hidden="true">
+					<ReadyDot readiness={card.readiness} reserve color="var(--kanban-ready)" />
+				</span><span
 					class:line-through={card.status === 'done' || card.status === 'canceled'}
 					class:secondary={card.status === 'done' || card.status === 'canceled'}
 					data-testid="kanban-card-title"
-					class="title min-w-0 font-medium wrap-anywhere">{title}</span
+					class="title min-w-0 font-medium wrap-anywhere"
 				>
-			</button>{/snippet}</Hint
-	>
+					{title}
+				</span>
+			</button>{/snippet}
+	</Hint>
 	{#if summary}<p id={summaryId} class="sr-only" data-testid="kanban-card-summary">
 			{summary}
 		</p>{/if}
-	<Hint text={owners} focusable={false}
-		>{#snippet child({ props })}<div
+	<Hint text={owners} focusable={false}>
+		{#snippet child({ props })}<div
 				{...props}
 				class="secondary h-4 min-w-0 truncate text-xs leading-4"
 			>
 				{owners}
-			</div>{/snippet}</Hint
-	>
-	<Hint text={dates} focusable={false}
-		>{#snippet child({ props })}<div
+			</div>{/snippet}
+	</Hint>
+	<Hint text={dates} focusable={false}>
+		{#snippet child({ props })}<div
 				{...props}
 				class="secondary h-4 min-w-0 truncate text-xs leading-4"
 			>
 				{dates}
-			</div>{/snippet}</Hint
-	>
+			</div>{/snippet}
+	</Hint>
 	<span id={descId} class="sr-only">{m.kanban_card_description({ owners, dates, readiness })}</span>
 </div>
 

@@ -31,6 +31,7 @@ it('keeps the geometry tween deadline when an optional endpoint recomputes to th
 	let current!: () => { x0: number; x1: number };
 	// Compile the real component. Only its DOM shell is replaced; its effect and Tween run as written.
 	const modules: Record<string, unknown> = {
+		'svelte/internal/init-operations': {}, // The mocked DOM shell does not need browser globals.
 		'svelte/internal/client': {
 			push() {},
 			pop() {},
