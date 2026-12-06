@@ -374,9 +374,11 @@
 	// Svelte calls a transition with the node, so the parameter must exist. The fade does not use it.
 	function layerFade(_node: Element) {
 		void _node;
+		const duration = motionDuration(VIEW_MOTION_MS);
+		if (duration === 0) return { duration };
 		// Outgoing content fades in the first 40 %, incoming content in the last 40 %.
 		return {
-			duration: motionDuration(VIEW_MOTION_MS),
+			duration,
 			css: (t: number) => `opacity: ${Math.max(0, (t - 0.6) / 0.4)}`
 		};
 	}
