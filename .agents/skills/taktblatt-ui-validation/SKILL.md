@@ -45,6 +45,8 @@ Use these rules when writing or running interaction checks:
 
 ## App Preview dialog
 
+Check this mode when the change affects sheets, print controls, diagrams, or shared plan data and styles.
+
 Open the app's Preview dialog through its UI. Use `openPreview` in `e2e/helpers.ts` for automated tests. Wait for fonts and pagination to settle before recording sheet counts or geometry.
 
 Check the changed content on the sheets, including labels, clipping, overlap, and page numbers. Check a page boundary when the change affects size or pagination. Compare the preview with the workspace for data and label consistency. Verify dialog dismissal and focus return when the change affects interaction.
@@ -55,6 +57,8 @@ The workspace and sheets use separate components. Read `docs/adr/0008-print-bloc
 
 ## Print output
 
+Check this mode when the change affects sheets, print styles, diagrams, or pagination.
+
 Check print media and generate a PDF when the available browser supports it. Inspect the rendered PDF pages, not only the preview DOM. Confirm that the sheets contain the expected content, fit the selected paper, and exclude workspace controls. Allow the clipping of oversized indivisible blocks specified in [specification section 7](../../../docs/spec/print.md#7-preview-and-print). When geometry or pagination changes, check both A4 and Letter. When printed colors change, also check output with background graphics off. Check page breaks, page count, and the affected colors or graphics against the Preview dialog.
 
 For diagram changes, generate A4 and US Letter PDFs with all three diagrams and with print detail off and on. Confirm landscape Route map and Kanban sheets, portrait Gantt and shared plan sections, diagram order and one page-number total. Each later diagram and each orientation change must start a new sheet. Check repeated diagram headings and keys at page breaks. Confirm that subtask detail follows the print detail choice and that the Work plan stays complete. In Kanban, check 75 px cards, inline status icons, visible parent captions and gray subtask bands. Check that Kanban sheets have no family lines and repeat captions on continuation sheets. No visible family summary or dependency line may print.
@@ -62,6 +66,8 @@ For diagram changes, generate A4 and US Letter PDFs with all three diagrams and 
 Use the PDF options and print setup in `e2e/print.e2e.ts` as a reference. CSS print emulation checks styles; it does not by itself validate PDF pagination or a native print dialog. A generated PDF does not prove physical printer output. State which evidence was available.
 
 ## Installed PWA and offline use
+
+Check this mode when the change affects persistence, state hydration, assets, routing, the manifest, or the service worker.
 
 Use the fresh production build. The default CLI profile is isolated and headless; a normal browser tab or manifest check does not prove installed-app behavior. When an installed app window is available, launch it and check the affected layout and interactions. Confirm standalone display mode. If installation or an installed window cannot be exercised, report that mode as unvalidated and continue with the browser-based offline checks.
 
@@ -80,4 +86,4 @@ An old worker can serve an old build. Use a fresh test profile, or close all tes
 
 Run the regression checks required by `AGENTS.md`. Interactive checks supplement those tests. Close the CLI session and stop servers started for this validation.
 
-Report the result for workspace, Preview dialog, print output, installed PWA, and offline reload. For each mode, state what was checked and whether it passed, failed, or was not validated. Link useful artifacts. For an unavailable mode, give the specific limitation and identify any narrower check that did run. Do not count that narrower check as a pass for the unavailable mode.
+Report the result for workspace, Preview dialog, print output, installed PWA, and offline reload. For each mode, state whether it passed, failed, was skipped as unaffected, or was not validated. Link useful artifacts. For an affected mode that was unavailable, give the specific limitation and identify any narrower check that did run. Do not count that narrower check as a pass for the unavailable mode.

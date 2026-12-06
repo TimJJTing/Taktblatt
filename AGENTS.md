@@ -1,5 +1,7 @@
 # Repository Guidelines
 
+Canonical project instructions for coding agents. Follow system and developer instructions and the user's current request before repository guidance.
+
 ## Project Structure & Module Organization
 
 Taktblatt is a static, browser-only planner built with Svelte 5, SvelteKit, TypeScript, and Tailwind CSS.
@@ -29,7 +31,7 @@ Keep domain logic pure. Route plan-content edits through `src/lib/state/commands
 
 Reuse an established pattern when it serves the same purpose across the project. Do not introduce a competing pattern for preference alone. If you find a flaw, document it and explain the replacement.
 
-Use ASD-STE100 style for comments and all user-facing documentation. Use short sentences, direct instructions, consistent terms, and one topic per paragraph.
+Use ASD-STE100 style for user-facing documentation (`README.md`, `docs/spec/`, and explanatory interface text). Use short sentences, direct instructions, consistent terms, and one topic per paragraph. Code comments, `docs/adr/`, and local plans in `docs/plans/` are exempt.
 
 Keep documentation current with every change. Update affected guides, specifications, and examples in the same change. Record behavior changes in the affected topic under `docs/spec/`. Use [the specification index](docs/spec.md) to find the topic. Record data-contract changes in `docs/data-model.md`, and architecture decisions in `docs/adr/`.
 
@@ -43,32 +45,35 @@ Provide text alternatives for SVGs and graphics that convey information. Hide pu
 
 Floating triggers in a Work plan row must expose `aria-controls` and `aria-expanded` for route ownership.
 
-For every UI change, check the workspace, app Preview dialog, printed sheets, and installed PWA, including offline use. Follow the [Taktblatt UI validation skill](.agents/skills/taktblatt-ui-validation/SKILL.md). Report any mode you could not validate and the reason; do not report it as passed.
+After a UI change, follow the [Taktblatt UI validation skill](.agents/skills/taktblatt-ui-validation/SKILL.md) for the modes the change can affect: the workspace, app Preview dialog, printed sheets, and installed PWA or offline use. Report any affected mode you could not validate and the reason; do not report it as passed.
 
-## Agent Workflow & Change Planning
+## Agent Workflow
 
-Use multiple independent agents for nontrivial tasks. A trivial task is a small, unambiguous edit with no behavior, schema, architecture, or interaction change, such as a documentation correction. Select only the roles the task needs. Assign each selected role to a distinct agent; do not combine roles in one agent. Agents can run in sequence when concurrency is limited. If delegation is unavailable, perform the required roles in separate sequential passes. Report that independent review and verification were unavailable.
+- A trivial task is a small, unambiguous edit with no behavior, contract, schema, or architecture change, such as a documentation fix. Make the edit and run the matching check.
+- For any other task, work in four steps:
+  1. **Explore.** Read the related code, specs, and ADRs. Do not edit yet.
+  2. **Plan.** State the scope, acceptance criteria, and files to change. For new features and changes to architecture, persistence, or contracts, ask the user about open scope, edge cases, and acceptance criteria first. Use answers already given.
+  3. **Implement.** For behavior changes, work test first. Update the affected spec from [the specification index](docs/spec.md). Write behavior tests and confirm that they fail for the expected reason. Then change the code until they pass, and refactor. Other changes, such as refactors, tooling, and documentation, need only the checks that apply.
+  4. **Verify.** Run the checks that apply and compare the results with the acceptance criteria. Report each command and its result. Report checks you could not run and why; never report them as passed.
+- For nontrivial tasks, use separate subagents for these roles. Use only the roles the task needs.
 
-| Role                     | Responsibility                                                         |
-| ------------------------ | ---------------------------------------------------------------------- |
-| Project supervisor       | Coordinate scope, assignments, and completion.                         |
-| Requirement consolidator | Combine requirements and resolve conflicts.                            |
-| Spec composer            | Write the specification, acceptance criteria, and implementation plan. |
-| Researcher               | Check relevant code, sources, and constraints.                         |
-| Plan verifier            | Check the plan against requirements and risks before implementation.   |
-| Auditor                  | Check architecture, data contracts, and project conventions.           |
-| Testcase implementer     | Write behavior tests from the specification.                           |
-| Code implementer         | Implement the specified behavior.                                      |
-| Reviewer                 | Review the completed changes for defects and maintainability.          |
-| Verifier                 | Run checks and compare results with the acceptance criteria.           |
+  | Role        | Responsibility                                                                                                                |
+  | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+  | Researcher  | Read code, docs, and sources; return findings, not file dumps. No edits.                                                      |
+  | Implementer | Write the tests and code from the plan.                                                                                       |
+  | Reviewer    | In a fresh context, review the diff against the plan for defects, contract breaks, and project rules. Skip style preferences. |
+  | Verifier    | Run the checks and compare the results with the acceptance criteria.                                                          |
 
-For new features and major changes, first question the requesting developer (the user) in depth. Major changes include changes to architecture, persistence, or shared interaction flows. Challenge assumptions and clarify the problem, scope, constraints, edge cases, and acceptance criteria. Use answers already provided. Ask about unresolved points and resolve material gaps before implementation.
+  The implementer does not review or verify its own work. If subagents are unavailable, do each role in a separate pass and report that independent review was unavailable.
 
-Use specification-driven development (SDD) and test-driven development (TDD) for behavior changes. Consolidate requirements, write or update the specification and implementation plan, and verify the plan before implementation. Write behavior tests and confirm that they fail for the expected reason before changing production code. Implement the change, make the tests pass, then refactor. Use separate testcase and code implementers, plus independent review and verification, for nontrivial changes. Documentation-only edits need formatting checks, not behavior tests.
+- Verify each review finding in code before you fix or dismiss it. An **edge case** is a finding that needs an unusual sequence, such as several open tabs, a failure at a precise moment, or a hand-written plan file. Once it is confirmed, weigh the fix against its likelihood for a typical user. Fix it now when the fix is small and safe. Otherwise, file it as a GitHub issue labelled `edge case`, with the likelihood, the reproduction, and a suggested fix.
+- If two attempts at the same fix fail, stop. Re-plan from what you learned or ask the user.
 
-Before changing the project file schema, ask the user whether to bump `schemaVersion`. This schema covers exported plan files, backup files, and stored plan data defined in `src/lib/domain/schema.ts`; it is separate from the package version. Wait for the answer before making the schema change. Update `SCHEMA_VERSION`, compatibility handling, tests, and documentation as agreed.
+### Versioning and ADRs
 
-Do not bump versions before the first publish. The first publish is the first merge into the publish branch. That branch does not exist yet. Until then, keep `schemaVersion` and the connector schema ids of the diagram views (for example `kanban-v1` and `route-map-v1`) at their current values, and change the related code in place. Until then, you can also edit ADRs in place. You do not need a superseding ADR or an amendment note for a changed decision.
+Before the first publish (the first merge into the `publish` branch, which does not exist yet), do not bump versions. Keep `schemaVersion` and the connector schema ids of the diagram views (for example `kanban-v1` and `route-map-v1`) at their current values, and change the related code in place. Until then, you can also edit ADRs in place without a superseding ADR or amendment note.
+
+After the first publish, ask the user whether to bump `schemaVersion` before changing the project file schema (`src/lib/domain/schema.ts`, which covers exported plan files, backup files, and stored plan data). Wait for the answer, then update `SCHEMA_VERSION`, compatibility handling, tests, and documentation as agreed. Supersede changed ADRs with a new ADR.
 
 ## Testing Guidelines
 
