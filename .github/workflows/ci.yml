@@ -49,7 +49,7 @@ jobs:
               - '**'
               - '!*.md'
               - '!LICENSE'
-              - '!{docs,dev,research}/**'
+              - '!{docs,dev}/**'
               - '!{.agents,.claude,.impeccable,.husky,.playwright,.vscode}/**'
             audit:
               - '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml}'

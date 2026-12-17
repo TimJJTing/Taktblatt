@@ -16,7 +16,7 @@ Taktblatt is a static, browser-only planner built with Svelte 5, SvelteKit, Type
 - `docs/` holds user-facing documentation in ASD-STE100 style, including the file-format reference. It also holds application screenshots.
 - [`dev/`](dev/README.md) holds the specification, architecture decisions, and design studies. Use `dev/plans/` for local working plans. Git ignores it. Record lasting decisions in the specification and ADRs.
 
-Keep development and research material optional. The app, builds, and automated tests must work without `dev/` or `research/`. Put fixed unit-test fixtures beside the tests that use them and browser-only fixtures in `e2e/fixtures/`. Reuse existing helpers when tests share fixtures.
+Keep research under `dev/research/`. The app, builds, and automated tests must work without `dev/`. Put fixed unit-test fixtures beside the tests that use them and browser-only fixtures in `e2e/fixtures/`. Reuse existing helpers when tests share fixtures.
 
 ## Build, Test, and Development Commands
 
