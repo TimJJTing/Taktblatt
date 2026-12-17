@@ -15,6 +15,8 @@ Taktblatt is a static, browser-only planner built with Svelte 5, SvelteKit, Type
 - `e2e/`: browser tests. Unit tests live beside source files.
 - `docs/`: specification, data model, architecture decisions, and screenshots. `docs/plans/` is for local working plans. Git ignores it. Record lasting decisions in the specification and ADRs.
 
+Keep development and research material optional. The app, builds, and automated tests must work without `dev/` or `research/`. Put fixed unit-test fixtures beside the tests that use them and browser-only fixtures in `e2e/fixtures/`. Reuse existing helpers when tests share fixtures.
+
 ## Build, Test, and Development Commands
 
 Use the Node.js and pnpm versions in `package.json`. See [README development instructions](README.md#development) for installation, development, builds, and formatting commands. Required validation commands are listed below.
@@ -81,7 +83,7 @@ Use the Playwright agent CLI for interactive browser checks. Follow [README brow
 
 Run colocated Vitest `*.spec.ts` and reactive `*.svelte.spec.ts` tests with `pnpm test:unit --run`. Run automated Playwright regression tests in `e2e/*.e2e.ts` with `pnpm test:e2e`. Before final E2E validation, stop any server on port 4173. Local Playwright runs reuse an existing server and skip the build; with the port free, the suite builds and serves the current code. This also applies to `pnpm test`. `pnpm test:e2e:fixtures` builds with the test-only diagram views and serves on port 4174; it never reuses a server. Interactive CLI checks supplement these tests. Add regression coverage for changed behavior. For code changes, run `pnpm lint`, `pnpm check`, and `pnpm test:unit --run` before a PR.
 
-Run only the E2E files that a change affects locally, for example `pnpm exec playwright test e2e/<file>.e2e.ts --trace off`. Run `pnpm test:e2e:fixtures` only when a change affects diagram views. Do not run the full E2E suite locally. It is slow, and CI runs it on every push (see [ADR 11](docs/adr/0011-required-ci-checks.md)). Push the branch and read the CI result. If a test fails in CI, run only that test locally. To check whether a test is flaky, repeat only that test with `--repeat-each`.
+Run only the E2E files that a change affects locally, for example `pnpm exec playwright test e2e/<file>.e2e.ts --trace off`. Run `pnpm test:e2e:fixtures` only when a change affects diagram views. Leave the full E2E suite to CI on a ready pull request with app changes (see [ADR 25](docs/adr/0025-ci-path-filters.md)). Push the branch and read the CI result. If a test fails in CI, run only that test locally. To check whether a test is flaky, repeat only that test with `--repeat-each`.
 
 Do not write trivial tests. Each test must check behavior that can fail because of a defect in project code. Do not write these tests:
 
@@ -98,7 +100,7 @@ Write tests that remain reliable across local and CI environments. In browser in
 
 ## Commit & Pull Request Guidelines
 
-Create or switch to a separate branch before you commit changes. Give the branch a name that tells its purpose, for example `fix/stable-chevron-test`. Do not commit directly to `main`. Submit changes to `main` through a pull request. A pull request can merge only when the `CI passed` check succeeds. See [ADR 11](docs/adr/0011-required-ci-checks.md) for the required checks and branch protection rules.
+Create or switch to a separate branch before you commit changes. Give the branch a name that tells its purpose, for example `fix/stable-chevron-test`. Do not commit directly to `main`. Submit changes to `main` through a pull request. A pull request can merge only when the `CI passed` check succeeds. See [ADR 25](docs/adr/0025-ci-path-filters.md) for the checks and [ADR 11](docs/adr/0011-required-ci-checks.md) for branch protection rules.
 
 Use `feat:`, `fix:`, `refactor:`, `docs:`, or `chore:` with imperative descriptions, following Git history. PRs must explain the change and list validation results. Link related issues when available and include screenshots for visual changes.
 

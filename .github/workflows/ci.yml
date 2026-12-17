@@ -1,25 +1,62 @@
 name: CI
 
-# Each pull request to main, each merge queue entry and each push to main must pass all jobs.
-# Set the "CI passed" check as required in the branch protection rule for main.
-# Refer to docs/adr/0011-required-ci-checks.md.
+# Refer to docs/adr/0025-ci-path-filters.md.
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   merge_group:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * 2'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
+  changes:
+    name: Detect affected checks
+    if: github.event_name != 'schedule' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ github.event_name == 'merge_group' || steps.filter.outcome != 'success' || steps.filter.outputs.app != 'false' }}
+      audit: ${{ steps.filter.outcome != 'success' || steps.filter.outputs.audit != 'false' }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'push' || github.event_name == 'merge_group'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Use the full suite for manual runs, API-limit PRs, and incomplete diffs.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.changed_files < 3000)
+        id: filter
+        continue-on-error: true
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            app:
+              - '**'
+              - '!*.md'
+              - '!LICENSE'
+              - '!{docs,dev,research}/**'
+              - '!{.agents,.claude,.impeccable,.husky,.playwright,.vscode}/**'
+            audit:
+              - '{package.json,pnpm-lock.yaml,pnpm-workspace.yaml}'
+
   lint:
     name: Lint and type check
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -32,9 +69,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm check
+        if: needs.changes.outputs.app == 'true'
 
   unit:
     name: Unit tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -51,6 +91,8 @@ jobs:
 
   e2e:
     name: End-to-end tests
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -72,22 +114,46 @@ jobs:
           path: test-results/
           retention-days: 7
 
-  # One stable check name for branch protection. It fails when a job above fails or is cancelled.
+  audit:
+    name: Dependency audit
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || needs.changes.outputs.audit == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm audit
+
+  # Reserve the stable check name for events that evaluate the app checks.
   passed:
-    name: CI passed
-    if: always()
-    needs: [lint, unit, e2e]
+    name: ${{ github.event_name != 'schedule' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'CI passed' || 'CI gate inactive' }}
+    if: ${{ always() && github.event_name != 'schedule' && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    needs: [changes, lint, unit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Check the job results
+        shell: bash
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          APP_CHECKS: ${{ needs.changes.outputs.app }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          UNIT_RESULT: ${{ needs.unit.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
         run: |
-          echo "Job results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
-              echo "A required job did not succeed."
-              exit 1
-            fi
-          done
+          echo "Path detection: $CHANGES_RESULT, lint: $LINT_RESULT, unit: $UNIT_RESULT, end-to-end: $E2E_RESULT"
+          test "$CHANGES_RESULT" = success
+          test "$LINT_RESULT" = success
+          case "$APP_CHECKS" in
+            true) expected=success ;;
+            false) expected=skipped ;;
+            *) exit 1 ;;
+          esac
+          test "$UNIT_RESULT" = "$expected"
+          test "$E2E_RESULT" = "$expected"

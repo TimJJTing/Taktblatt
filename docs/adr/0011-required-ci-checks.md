@@ -1,6 +1,6 @@
 # 11. Required CI checks before a merge to main
 
-Status: Accepted (2026-11-05)
+Status: Accepted (2026-11-05). [ADR 25](0025-ci-path-filters.md) supersedes the workflow triggers and job conditions.
 
 ## Context
 
