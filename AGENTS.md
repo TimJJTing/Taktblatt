@@ -13,7 +13,8 @@ Taktblatt is a static, browser-only planner built with Svelte 5, SvelteKit, Type
 - `src/service-worker/`: offline support; `static/`: icons and PWA manifest.
 - `messages/`: translations; `project.inlang/`: Paraglide configuration.
 - `e2e/`: browser tests. Unit tests live beside source files.
-- `docs/`: specification, data model, architecture decisions, and screenshots. `docs/plans/` is for local working plans. Git ignores it. Record lasting decisions in the specification and ADRs.
+- `docs/` holds the file-format reference and application screenshots.
+- [`dev/`](dev/README.md) holds the specification, architecture decisions, and design studies. Use `dev/plans/` for local working plans. Git ignores it. Record lasting decisions in the specification and ADRs.
 
 ## Build, Test, and Development Commands
 
@@ -25,21 +26,21 @@ Use strict TypeScript and Svelte runes. Prettier enforces tabs, single quotes, n
 
 Before you complete a task, run `pnpm exec prettier --write <changed files>` for the supported files that you changed. Review the diff and run `pnpm lint`. Do not format unrelated files.
 
-Use `#lib/...` for imports from `src/lib/`. Relative imports are only for siblings and parents. Use the file extension on disk. See [ADR 12](docs/adr/0012-import-file-extensions.md) for examples, vendored-file exceptions, and ESLint fixes.
+Use `#lib/...` for imports from `src/lib/`. Relative imports are only for siblings and parents. Use the file extension on disk. See [ADR 12](dev/adr/0012-import-file-extensions.md) for examples, vendored-file exceptions, and ESLint fixes.
 
 Keep domain logic pure. Route plan-content edits through `src/lib/state/commands.ts`; use Workspace operations for plan lifecycle and undo/redo. Avoid unrelated changes to vendored `components/ui/` files.
 
 Reuse an established pattern when it serves the same purpose across the project. Do not introduce a competing pattern for preference alone. If you find a flaw, document it and explain the replacement.
 
-Use ASD-STE100 style for user-facing documentation (`README.md`, `docs/spec/`, and explanatory interface text). Use short sentences, direct instructions, consistent terms, and one topic per paragraph. Code comments, `docs/adr/`, and local plans in `docs/plans/` are exempt.
+Use ASD-STE100 style for user-facing documentation (`README.md`, `dev/spec/`, and explanatory interface text). Use short sentences, direct instructions, consistent terms, and one topic per paragraph. Code comments, `dev/adr/`, and local plans in `dev/plans/` are exempt.
 
-Keep documentation current with every change. Update affected guides, specifications, and examples in the same change. Record behavior changes in the affected topic under `docs/spec/`. Use [the specification index](docs/spec.md) to find the topic. Record data-contract changes in `docs/data-model.md`, and architecture decisions in `docs/adr/`.
+Keep documentation current with every change. Update affected guides, specifications, and examples in the same change. Record behavior changes in the affected topic under `dev/spec/`. Use [the specification index](dev/spec.md) to find the topic. Record data-contract changes in `docs/data-model.md`, and architecture decisions in `dev/adr/`.
 
 ## UI, Motion & Accessibility
 
 Animate or transition every change in an element's position so users can follow the change. Route all motion durations through `motionDuration(ms)` from `src/lib/motion.ts`. This includes CSS transitions and animations, Svelte transitions, `animate:flip`, and `Tween`. When the user prefers reduced motion, the helper returns `0`; position changes must then be immediate.
 
-Show hints with `src/lib/components/app/Hint.svelte`, which wraps the Tooltip. Do not use the native `title` attribute; `src/lib/components/no-native-title.spec.ts` checks this. Keep the text alternative in `aria-label`. Refer to [specification section 5.10](docs/spec/workspace.md#510-hints).
+Show hints with `src/lib/components/app/Hint.svelte`, which wraps the Tooltip. Do not use the native `title` attribute; `src/lib/components/no-native-title.spec.ts` checks this. Keep the text alternative in `aria-label`. Refer to [specification section 5.10](dev/spec/workspace.md#510-hints).
 
 Provide text alternatives for SVGs and graphics that convey information. Hide purely decorative graphics from assistive technology. Ensure interactive bars, labels, and milestones have accessible names and support keyboard focus and activation.
 
@@ -53,7 +54,7 @@ After a UI change, follow the [Taktblatt UI validation skill](.agents/skills/tak
 - For any other task, work in four steps:
   1. **Explore.** Read the related code, specs, and ADRs. Do not edit yet.
   2. **Plan.** State the scope, acceptance criteria, and files to change. For new features and changes to architecture, persistence, or contracts, ask the user about open scope, edge cases, and acceptance criteria first. Use answers already given.
-  3. **Implement.** For behavior changes, work test first. Update the affected spec from [the specification index](docs/spec.md). Write behavior tests and confirm that they fail for the expected reason. Then change the code until they pass, and refactor. Other changes, such as refactors, tooling, and documentation, need only the checks that apply.
+  3. **Implement.** For behavior changes, work test first. Update the affected spec from [the specification index](dev/spec.md). Write behavior tests and confirm that they fail for the expected reason. Then change the code until they pass, and refactor. Other changes, such as refactors, tooling, and documentation, need only the checks that apply.
   4. **Verify.** Run the checks that apply and compare the results with the acceptance criteria. Report each command and its result. Report checks you could not run and why; never report them as passed.
 - For nontrivial tasks, use separate subagents for these roles. Use only the roles the task needs.
 
@@ -81,7 +82,7 @@ Use the Playwright agent CLI for interactive browser checks. Follow [README brow
 
 Run colocated Vitest `*.spec.ts` and reactive `*.svelte.spec.ts` tests with `pnpm test:unit --run`. Run automated Playwright regression tests in `e2e/*.e2e.ts` with `pnpm test:e2e`. Before final E2E validation, stop any server on port 4173. Local Playwright runs reuse an existing server and skip the build; with the port free, the suite builds and serves the current code. This also applies to `pnpm test`. `pnpm test:e2e:fixtures` builds with the test-only diagram views and serves on port 4174; it never reuses a server. Interactive CLI checks supplement these tests. Add regression coverage for changed behavior. For code changes, run `pnpm lint`, `pnpm check`, and `pnpm test:unit --run` before a PR.
 
-Run only the E2E files that a change affects locally, for example `pnpm exec playwright test e2e/<file>.e2e.ts --trace off`. Run `pnpm test:e2e:fixtures` only when a change affects diagram views. Do not run the full E2E suite locally. It is slow, and CI runs it on every push (see [ADR 11](docs/adr/0011-required-ci-checks.md)). Push the branch and read the CI result. If a test fails in CI, run only that test locally. To check whether a test is flaky, repeat only that test with `--repeat-each`.
+Run only the E2E files that a change affects locally, for example `pnpm exec playwright test e2e/<file>.e2e.ts --trace off`. Run `pnpm test:e2e:fixtures` only when a change affects diagram views. Do not run the full E2E suite locally. It is slow, and CI runs it on every push (see [ADR 11](dev/adr/0011-required-ci-checks.md)). Push the branch and read the CI result. If a test fails in CI, run only that test locally. To check whether a test is flaky, repeat only that test with `--repeat-each`.
 
 Do not write trivial tests. Each test must check behavior that can fail because of a defect in project code. Do not write these tests:
 
@@ -98,12 +99,12 @@ Write tests that remain reliable across local and CI environments. In browser in
 
 ## Commit & Pull Request Guidelines
 
-Create or switch to a separate branch before you commit changes. Give the branch a name that tells its purpose, for example `fix/stable-chevron-test`. Do not commit directly to `main`. Submit changes to `main` through a pull request. A pull request can merge only when the `CI passed` check succeeds. See [ADR 11](docs/adr/0011-required-ci-checks.md) for the required checks and branch protection rules.
+Create or switch to a separate branch before you commit changes. Give the branch a name that tells its purpose, for example `fix/stable-chevron-test`. Do not commit directly to `main`. Submit changes to `main` through a pull request. A pull request can merge only when the `CI passed` check succeeds. See [ADR 11](dev/adr/0011-required-ci-checks.md) for the required checks and branch protection rules.
 
 Use `feat:`, `fix:`, `refactor:`, `docs:`, or `chore:` with imperative descriptions, following Git history. PRs must explain the change and list validation results. Link related issues when available and include screenshots for visual changes.
 
 ## Localization & Data Boundaries
 
-Use `messages/en.json` as the translation source. Regenerate with `pnpm i18n`; do not edit generated `src/lib/paraglide/` files. The inlang plugins load from `node_modules`, so `pnpm i18n` needs no network after `pnpm install`. Do not change them back to CDN URLs; refer to `docs/adr/0010-local-inlang-plugins.md`. Plan files stay language-neutral with ISO dates; UI language controls displayed and printed labels. Preserve browser-local storage and offline operation.
+Use `messages/en.json` as the translation source. Regenerate with `pnpm i18n`; do not edit generated `src/lib/paraglide/` files. The inlang plugins load from `node_modules`, so `pnpm i18n` needs no network after `pnpm install`. Do not change them back to CDN URLs; refer to `dev/adr/0010-local-inlang-plugins.md`. Plan files stay language-neutral with ISO dates; UI language controls displayed and printed labels. Preserve browser-local storage and offline operation.
 
 Put punctuation and word order in translation messages, not in templates. Use `joinList()` for user-facing lists.

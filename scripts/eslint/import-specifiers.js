@@ -5,7 +5,7 @@
 // 2. A relative specifier to a module in `src/lib/` points to a sibling (`./x.ts`) or to a file in
 //    a parent folder (`../x.ts`). Other specifiers to `src/lib/` use the `#lib/...` alias.
 //
-// Refer to docs/adr/0012-import-file-extensions.md.
+// Refer to dev/adr/0012-import-file-extensions.md.
 //
 // The rule ignores package specifiers and SvelteKit generated types (`./$types`).
 import fs from 'node:fs';
