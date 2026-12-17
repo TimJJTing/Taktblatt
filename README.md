@@ -199,7 +199,7 @@ Use the URL reported by Vite if port 5173 is occupied. Read the snapshot for ele
 | `src/routes/`         | The app page and the layout                              |
 | `messages/`           | UI texts for each language                               |
 | `e2e/`                | End-to-end tests                                         |
-| `docs/`               | File-format reference and application screenshots        |
+| `docs/`               | ASD-STE100 user-facing docs and app screenshots          |
 | `dev/`                | [Developer reference](dev/README.md) and design studies  |
 
 ### Languages

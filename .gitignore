@@ -32,7 +32,6 @@ project.inlang/cache/
 
 # Working plans (local only)
 dev/plans/
-docs/plans/
 
 # Impeccable design tool: local runtime files. Commit PRODUCT.md and .impeccable/surfaces/.
 .impeccable/mocks/

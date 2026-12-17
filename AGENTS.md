@@ -13,7 +13,7 @@ Taktblatt is a static, browser-only planner built with Svelte 5, SvelteKit, Type
 - `src/service-worker/`: offline support; `static/`: icons and PWA manifest.
 - `messages/`: translations; `project.inlang/`: Paraglide configuration.
 - `e2e/`: browser tests. Unit tests live beside source files.
-- `docs/` holds the file-format reference and application screenshots.
+- `docs/` holds user-facing documentation in ASD-STE100 style, including the file-format reference. It also holds application screenshots.
 - [`dev/`](dev/README.md) holds the specification, architecture decisions, and design studies. Use `dev/plans/` for local working plans. Git ignores it. Record lasting decisions in the specification and ADRs.
 
 ## Build, Test, and Development Commands
@@ -32,7 +32,7 @@ Keep domain logic pure. Route plan-content edits through `src/lib/state/commands
 
 Reuse an established pattern when it serves the same purpose across the project. Do not introduce a competing pattern for preference alone. If you find a flaw, document it and explain the replacement.
 
-Use ASD-STE100 style for user-facing documentation (`README.md`, `dev/spec/`, and explanatory interface text). Use short sentences, direct instructions, consistent terms, and one topic per paragraph. Code comments, `dev/adr/`, and local plans in `dev/plans/` are exempt.
+Use ASD-STE100 style for user-facing documentation in `docs/` and `README.md`, and for explanatory interface text. Use short sentences, direct instructions, consistent terms, and one topic per paragraph.
 
 Keep documentation current with every change. Update affected guides, specifications, and examples in the same change. Record behavior changes in the affected topic under `dev/spec/`. Use [the specification index](dev/spec.md) to find the topic. Record data-contract changes in `docs/data-model.md`, and architecture decisions in `dev/adr/`.
 
