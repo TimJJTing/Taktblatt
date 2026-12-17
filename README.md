@@ -199,7 +199,8 @@ Use the URL reported by Vite if port 5173 is occupied. Read the snapshot for ele
 | `src/routes/`         | The app page and the layout                              |
 | `messages/`           | UI texts for each language                               |
 | `e2e/`                | End-to-end tests                                         |
-| `docs/`               | Specification, data model, decisions and screenshots     |
+| `docs/`               | ASD-STE100 user-facing docs and app screenshots          |
+| `dev/`                | [Developer reference](dev/README.md) and design studies  |
 
 ### Languages
 
@@ -209,9 +210,9 @@ The message files are in `messages/`. English (`en.json`) is the source.
 
 ## Documentation
 
-- [Specification index](docs/spec.md): requirements by topic and a map of the original sections
+- The [specification index](dev/spec.md) lists requirements by topic and maps the original sections.
 - [Data model and file format](docs/data-model.md)
-- [Architecture decision records](docs/adr/README.md)
+- [Architecture decision records](dev/adr/README.md)
 - [Glossary](GLOSSARY.md)
 
 ## License

@@ -15,7 +15,7 @@ There are two kinds of file. Each file has a `schemaVersion` and a `kind`.
 
 The current `schemaVersion` is `1`.
 
-The UI language, screen theme, diagram view (`diagramView`), print selection (`printDiagrams`), print detail (`printSubtasks`) and expanded tasks are browser preferences. Plan files and backup files do not include them. An import does not change them. Refer to [specification section 4.4](spec/storage.md#44-viewer-state).
+The UI language, screen theme, diagram view (`diagramView`), print selection (`printDiagrams`), print detail (`printSubtasks`) and expanded tasks are browser preferences. Plan files and backup files do not include them. An import does not change them. Refer to [specification section 4.4](../dev/spec/storage.md#44-viewer-state).
 
 ```json
 { "schemaVersion": 1, "kind": "plan", "plan": { "id": "…", "heading": "…" } }
@@ -86,7 +86,7 @@ The app expands these stored values after each edit, load and import. A wider wi
 
 The app derives and stores parent `status` from its subtasks on each edit, load and import. It ignores canceled subtasks unless all are canceled. When the last subtask is deleted or moved out, the task keeps its stored dates, owners and status. The action and any expansion form one undo step.
 
-These semantics use the existing fields. The file shape and `schemaVersion` stay unchanged at version 1. Refer to [specification section 2](spec/derived-values.md#2-derived-values-and-planned-windows), and [ADR 15](adr/0015-parent-planned-window.md).
+These semantics use the existing fields. The file shape and `schemaVersion` stay unchanged at version 1. Refer to [specification section 2](../dev/spec/derived-values.md#2-derived-values-and-planned-windows), and [ADR 15](../dev/adr/0015-parent-planned-window.md).
 
 ## Milestone
 
@@ -133,9 +133,9 @@ The app rejects a file when one of these conditions is true:
 
 A subtask uses its own dependencies and the own dependencies of its parent in the effective graph. A task, with or without subtasks, uses its own dependencies. The app excludes the task itself and unknown ids. Remove a task's own subtasks from this set. A parent does not inherit the stored dependencies of its subtasks.
 
-Load and import accept cycles in the effective dependency graph. A stored dependency shows a cycle warning when its own effective edge, or an edge that a subtask inherits from it, is part of a cycle. The app computes strongly connected components without recursion. Refer to [ADR 13](adr/0013-cycles-are-warnings.md).
+Load and import accept cycles in the effective dependency graph. A stored dependency shows a cycle warning when its own effective edge, or an edge that a subtask inherits from it, is part of a cycle. The app computes strongly connected components without recursion. Refer to [ADR 13](../dev/adr/0013-cycles-are-warnings.md).
 
-The sibling dependency rule is an editor rule. A subtask can add dependencies only on siblings with the same parent. A task can depend on other tasks and on subtasks of other tasks. Stored and imported legacy subtask dependencies outside the parent stay valid. They count for that subtask only and show a scope warning. No migration or new schema validation is required. Refer to [ADR 14](adr/0014-subtasks-depend-only-on-siblings.md).
+The sibling dependency rule is an editor rule. A subtask can add dependencies only on siblings with the same parent. A task can depend on other tasks and on subtasks of other tasks. Stored and imported legacy subtask dependencies outside the parent stay valid. They count for that subtask only and show a scope warning. No migration or new schema validation is required. Refer to [ADR 14](../dev/adr/0014-subtasks-depend-only-on-siblings.md).
 
 Import counts stored dependency rows with cycle, date or scope warnings. A row with one or more warning kinds counts once. Warnings do not change the stored data.
 

@@ -7,7 +7,7 @@ description: Validate Taktblatt UI changes in the workspace, paginated Preview d
 
 Validate the changed behavior across the app's rendering modes. Keep the scope tied to the change. This skill supplements the checks required by `AGENTS.md`.
 
-All repository paths below are relative to the repository root. Use the [specification index](../../../docs/spec.md) to find the affected topic documents. Read these documents for expected behavior. Use `e2e/helpers.ts` and the relevant E2E suites as the source for test setup and existing assertions.
+All repository paths below are relative to the repository root. Use the [specification index](../../../dev/spec.md) to find the affected topic documents. Read these documents for expected behavior. Use `e2e/helpers.ts` and the relevant E2E suites as the source for test setup and existing assertions.
 
 ## Prepare the browser and build
 
@@ -53,13 +53,13 @@ Check the changed content on the sheets, including labels, clipping, overlap, an
 
 Select Gantt, Route map and Kanban in **Diagrams to print**, separately and together. Confirm that the last selected diagram cannot be cleared. Close Preview, change the workspace view and reopen Preview. Confirm that the print selection stays unchanged. Toggle **Show subtasks in printed diagrams**. Check that it changes detail in every selected diagram. The printed Work plan must show all subtasks with either choice. Close Preview, expand or collapse a parent on screen and reopen Preview. Confirm that the sheets do not change. The print detail checkbox must also show when only Gantt is registered.
 
-The workspace and sheets use separate components. Read `docs/adr/0008-print-blocks.md` when a change affects both. Do not infer that sheets are correct from a workspace screenshot. Use `e2e/print.e2e.ts` for existing pagination cases and assertions.
+The workspace and sheets use separate components. Read `dev/adr/0008-print-blocks.md` when a change affects both. Do not infer that sheets are correct from a workspace screenshot. Use `e2e/print.e2e.ts` for existing pagination cases and assertions.
 
 ## Print output
 
 Check this mode when the change affects sheets, print styles, diagrams, or pagination.
 
-Check print media and generate a PDF when the available browser supports it. Inspect the rendered PDF pages, not only the preview DOM. Confirm that the sheets contain the expected content, fit the selected paper, and exclude workspace controls. Allow the clipping of oversized indivisible blocks specified in [specification section 7](../../../docs/spec/print.md#7-preview-and-print). When geometry or pagination changes, check both A4 and Letter. When printed colors change, also check output with background graphics off. Check page breaks, page count, and the affected colors or graphics against the Preview dialog.
+Check print media and generate a PDF when the available browser supports it. Inspect the rendered PDF pages, not only the preview DOM. Confirm that the sheets contain the expected content, fit the selected paper, and exclude workspace controls. Allow the clipping of oversized indivisible blocks specified in [specification section 7](../../../dev/spec/print.md#7-preview-and-print). When geometry or pagination changes, check both A4 and Letter. When printed colors change, also check output with background graphics off. Check page breaks, page count, and the affected colors or graphics against the Preview dialog.
 
 For diagram changes, generate A4 and US Letter PDFs with all three diagrams and with print detail off and on. Confirm landscape Route map and Kanban sheets, portrait Gantt and shared plan sections, diagram order and one page-number total. Each later diagram and each orientation change must start a new sheet. Check repeated diagram headings and keys at page breaks. Confirm that subtask detail follows the print detail choice and that the Work plan stays complete. In Kanban, check 75 px cards, inline status icons, visible parent captions and gray subtask bands. Check that Kanban sheets have no family lines and repeat captions on continuation sheets. No visible family summary or dependency line may print.
 
@@ -80,7 +80,7 @@ For offline checks:
 
 Use `e2e/pwa.e2e.ts` for the readiness and offline sequence. Its manifest and offline-tab tests do not validate an installed window.
 
-An old worker can serve an old build. Use a fresh test profile, or close all test tabs and installed test windows before reopening after an update. Do not force `skipWaiting` to make the check pass. See `docs/adr/0007-static-spa-offline.md` for the update lifecycle.
+An old worker can serve an old build. Use a fresh test profile, or close all test tabs and installed test windows before reopening after an update. Do not force `skipWaiting` to make the check pass. See `dev/adr/0007-static-spa-offline.md` for the update lifecycle.
 
 ## Evidence and completion
 

@@ -31,7 +31,7 @@ src/lib/paraglide
 project.inlang/cache/
 
 # Working plans (local only)
-docs/plans/
+dev/plans/
 
 # Impeccable design tool: local runtime files. Commit PRODUCT.md and .impeccable/surfaces/.
 .impeccable/mocks/

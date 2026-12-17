@@ -2,7 +2,7 @@ name: CI
 
 # Each pull request to main, each merge queue entry and each push to main must pass all jobs.
 # Set the "CI passed" check as required in the branch protection rule for main.
-# Refer to docs/adr/0011-required-ci-checks.md.
+# Refer to dev/adr/0011-required-ci-checks.md.
 
 on:
   push:
