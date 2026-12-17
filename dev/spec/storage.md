@@ -81,7 +81,7 @@ Kanban keeps one local open parent id while its view is mounted. It does not use
 - **Export this plan** writes a `PlanFile`.
 - **Back up all plans** writes a `BackupFile`. The file name is `taktblatt-backup-<YYYY-MM-DD>.json`. The date is the export date.
 - Import accepts both kinds. The app validates the file. If the file is not valid, the app shows the errors and does not change data.
-- Import rejects duplicate ids in the stages, tasks, milestones, bands or remark sections of a plan. It also rejects a dependency between a parent and its own subtask. Load and import accept cycles in the effective dependency graph. Refer to [data-model.md](../data-model.md) for all import rules.
+- Import rejects duplicate ids in the stages, tasks, milestones, bands or remark sections of a plan. It also rejects a dependency between a parent and its own subtask. Load and import accept cycles in the effective dependency graph. Refer to [data-model.md](../../docs/data-model.md) for all import rules.
 - Import expands parent windows and owners to include the subtasks, and writes derived parent status. This applies to each plan in a backup. Wider imported windows stay unchanged.
 - Import permits date-rule conflicts and shows warnings for them.
 - Import adds each plan as a new plan. The last imported plan becomes active. A toast confirms the import. If stored dependencies have cycle, date or subtask scope warnings, a second toast shows the number of dependency rows with warnings. A row with one or more warning kinds counts once. Import is not an undo step.

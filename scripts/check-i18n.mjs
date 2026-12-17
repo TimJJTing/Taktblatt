@@ -2,7 +2,7 @@
  * Checks the Paraglide output after `paraglide-js compile`.
  * The inlang SDK does not fail when it cannot load a plugin. It then writes no messages.
  * This script fails when a message in messages/en.json has no compiled function.
- * Refer to docs/adr/0010-local-inlang-plugins.md.
+ * Refer to dev/adr/0010-local-inlang-plugins.md.
  */
 import { readFile } from 'node:fs/promises';
 

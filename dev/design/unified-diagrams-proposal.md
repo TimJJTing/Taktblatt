@@ -123,7 +123,7 @@ The approved 800 × 760 capture is a map-only desktop study of the example plan 
 It shows connected double-line child routes, round stations, transfer capsules, aligned names and badges at stage-route starts.
 The example contains no dependency cycle. The red dashed warning appears in the key only.
 
-![Approved Route map study with double-line subtask routes and names below stations](../screenshots/unified-diagrams-route-map-proposal.png)
+![Approved Route map study with double-line subtask routes and names below stations](assets/unified-diagrams-route-map-proposal.png)
 
 This capture does not validate the workspace shell, expansion controls, family summaries, mobile layout, dark theme, print or production routing.
 It is the current Route map reference. The written rules define behavior beyond this scene.
@@ -136,31 +136,31 @@ Status icons retain the size, geometry and stroke weight of the existing app ico
 The Work plan studies retain separate parent chevrons and aligned, indented child rows without added family summaries.
 They remain static studies, not production validation.
 
-![Kanban composition with stage swimlanes and rounded status icons](../screenshots/unified-diagrams-kanban-proposal.png)
+![Kanban composition with stage swimlanes and rounded status icons](assets/unified-diagrams-kanban-proposal.png)
 
-![Gantt and Work plan composition with rounded task and subtask status icons](../screenshots/unified-diagrams-gantt-proposal.png)
+![Gantt and Work plan composition with rounded task and subtask status icons](assets/unified-diagrams-gantt-proposal.png)
 
 The synthetic dense plan has 15 top-level tasks and eight subtasks in four stages. Its counts are six Blocked, five Todo, three In progress and one Done.
 Desktop studies retain the stage matrix and split workspace. Phone studies stack status groups within each stage. The agreed design does not stack them: it uses one horizontal strip (decision U10).
 They test content reflow, not the production pinned mobile shell. Implementation must preserve the established diagram and workspace tab behavior.
 
-![Dense desktop composition with rounded status icons](../screenshots/unified-diagrams-dense-desktop-proposal.png)
+![Dense desktop composition with rounded status icons](assets/unified-diagrams-dense-desktop-proposal.png)
 
-![Phone-width stage groups with rounded status icons](../screenshots/unified-diagrams-dense-mobile-proposal.png)
+![Phone-width stage groups with rounded status icons](assets/unified-diagrams-dense-mobile-proposal.png)
 
 The long-label screenshot uses Gantt with the example's dates and relations. It shows bounded Gantt labels and complete titles in Work plan.
 The study's Route map tab embeds the approved regular-label desktop fixture. It does not test long-label route layout.
 
-![Long-label Gantt study with complete titles in Work plan](../screenshots/unified-diagrams-label-stress-proposal.png)
+![Long-label Gantt study with complete titles in Work plan](assets/unified-diagrams-label-stress-proposal.png)
 
 The [A4 study](unified-diagrams-a4-study.pdf) and [Letter study](unified-diagrams-letter-study.pdf) each have four pages.
 They show diagram overviews followed by all 11 Work plan rows, including Book a table and Make signs.
 They embed the approved Route map fixture and use rounded status icons throughout.
 They support the separate-detail and complete-Work-plan composition. Embedding the fixture does not validate production route layout, app Preview or physical print output.
 
-![A4 composition proof with the approved Route map fixture](../screenshots/unified-diagrams-paper-a4-proposal.png)
+![A4 composition proof with the approved Route map fixture](assets/unified-diagrams-paper-a4-proposal.png)
 
-![Letter composition proof with the approved Route map fixture](../screenshots/unified-diagrams-paper-letter-proposal.png)
+![Letter composition proof with the approved Route map fixture](assets/unified-diagrams-paper-letter-proposal.png)
 
 Seven companion screenshots and both PDFs were refreshed. The approved Route map fixture is unchanged.
 All studies use the existing rounded status icons. Screen icons use a 16 px viewport. Paper icons in the studies have a comparable physical size; the agreed paper size is 12 px.

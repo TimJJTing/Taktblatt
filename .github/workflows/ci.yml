@@ -1,6 +1,6 @@
 name: CI
 
-# Refer to docs/adr/0025-ci-path-filters.md.
+# Refer to dev/adr/0025-ci-path-filters.md.
 
 on:
   push:
