@@ -153,7 +153,10 @@ test('retains done-300 with an unbroken title, sticky headings and keyboard endp
 		new RegExp(`^Open task details for ${'W'.repeat(512)}`)
 	);
 	await action(page, 'D150').hover();
-	await expect(page.getByRole('tooltip')).toContainText('W'.repeat(512));
+	// While a locator assertion retries on this 300-card board, headless Chromium renders few
+	// frames, so the tooltip can take longer than the assertion timeout to mount. Client polling
+	// leaves the frames free.
+	await expect.poll(() => page.getByRole('tooltip').allTextContents()).toEqual(['W'.repeat(512)]);
 
 	await vertical(page).hover();
 	await page.mouse.wheel(0, 100000);
