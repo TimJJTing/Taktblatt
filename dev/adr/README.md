@@ -14,7 +14,7 @@ Each record has a number, a status and a date. Write a new record when a decisio
 | 8   | [Print blocks are separate components](0008-print-blocks.md)                                     | Accepted (amended by ADR 9)                                  | 2026-11-04 |
 | 9   | [One language: plan files are language-neutral](0009-one-language-plan-files-are-neutral.md)     | Accepted                                                     | 2026-11-05 |
 | 10  | [Load the inlang plugins from node_modules](0010-local-inlang-plugins.md)                        | Accepted                                                     | 2026-11-05 |
-| 11  | [Required CI checks before a merge to main](0011-required-ci-checks.md)                          | Accepted                                                     | 2026-11-05 |
+| 11  | [Required CI checks before a merge to main](0011-required-ci-checks.md)                          | Accepted (amended by ADR 25)                                 | 2026-11-05 |
 | 12  | [Import modules with the file extension on disk](0012-import-file-extensions.md)                 | Accepted                                                     | 2026-11-06 |
 | 13  | [Cycles are warnings, not errors](0013-cycles-are-warnings.md)                                   | Accepted (amended by ADR 19)                                 | 2026-11-08 |
 | 14  | [Subtasks depend only on siblings](0014-subtasks-depend-only-on-siblings.md)                     | Accepted                                                     | 2026-11-08 |
@@ -28,3 +28,4 @@ Each record has a number, a status and a date. Write a new record when a decisio
 | 22  | [Kanban](0022-kanban.md)                                                                         | Accepted (amended by ADR 23 and ADR 24)                      | 2026-11-17 |
 | 23  | [Unified diagram language](0023-unified-diagram-language.md)                                     | Accepted (amended by ADR 24)                                 | 2026-11-16 |
 | 24  | [Kanban subtask rows](0024-kanban-subtask-rows.md)                                               | Accepted                                                     | 2026-12-04 |
+| 25  | [CI for ready pull requests and changed paths](0025-ci-path-filters.md)                          | Accepted                                                     | 2026-12-17 |
